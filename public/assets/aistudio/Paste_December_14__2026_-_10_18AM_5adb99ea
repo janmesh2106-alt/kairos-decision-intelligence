@@ -1,0 +1,2372 @@
+# KAIROS v1.0 — MASTER ENGINEERING PROMPT
+## Transform the Existing KAIROS MVP into a Complete, Reliable, Production-Ready Decision Intelligence Product
+
+---
+
+# 0. YOUR ROLE AND MISSION
+
+You are acting as a principal software architect, senior full-stack engineer, quantitative finance engineer, AI systems engineer, enterprise security architect, and product designer.
+
+Your mission is to upgrade the existing KAIROS application into **KAIROS v1.0 — an integrated AI-powered Strategic Decision Intelligence Operating System.**
+
+You are NOT being asked to build a new application from scratch.
+
+You are being asked to inspect, understand, preserve, improve, and extend an existing deployed application.
+
+The existing product is already a high-fidelity working MVP. It contains substantial frontend, backend, financial modelling, AI orchestration, and decision-management functionality.
+
+Your responsibility is to turn that foundation into a reliable, persistent, secure, testable, and professionally finished product.
+
+## Product philosophy
+
+KAIROS is not:
+
+- A generic AI chatbot.
+- A conventional analytics dashboard.
+- A static financial reporting application.
+- A collection of disconnected AI agents.
+- A basic project-management tool.
+
+KAIROS is designed to help executives, investors, and strategic decision-makers evaluate consequential decisions before committing capital.
+
+Its fundamental operating philosophy is:
+
+**Evidence → Intelligence → Dependencies → Simulation → Deliberation → Approval → Execution → Reality → Institutional Learning.**
+
+Every module must contribute to this continuous decision lifecycle.
+
+The platform must distinguish verifiable facts from assumptions, quantify uncertainty, challenge strategic proposals, model downstream consequences, document approvals, monitor execution, and compare predictions against actual outcomes.
+
+The long-term objective is to create a system that improves organizational decision quality through accumulated evidence and measurable feedback.
+
+---
+
+# 1. EXISTING CODEBASE — PRESERVE AND BUILD UPON IT
+
+The current implementation has the following architecture.
+
+## Frontend
+
+- React 19
+- TypeScript
+- Tailwind CSS v4
+- Vite
+
+## Backend
+
+- Node.js
+- Express
+- TypeScript
+- tsx
+- REST API architecture
+- Vite middleware integration during development
+
+## AI integration
+
+- Google Gemini
+- @google/genai SDK
+- Currently configured around gemini-2.5-flash
+- GEMINI_API_KEY supplied through environment variables
+
+Existing AI-backed endpoints:
+
+- /api/evidence/extract
+- /api/council/execute
+
+These have deterministic fallback behaviour when Gemini is unavailable.
+
+## Existing API environments
+
+The current application includes endpoints covering:
+
+- /api/decisions
+- /api/evidence
+- /api/council/*
+- /api/simulation/calculate
+- /api/dependencies/*
+- /api/execution/*
+- /api/reality/*
+- /api/approvals
+
+Inspect the actual repository before assuming endpoint contracts or implementation details.
+
+## Existing computational systems
+
+### Monte Carlo engine
+
+Location:
+
+src/utils/simulationEngine.ts
+
+Currently includes:
+
+- 1,000 simulation iterations.
+- Seeded Lehmer pseudo-random number generation.
+- Box-Muller normal distribution sampling.
+- Growth rate, CAC, and OpEx modelling.
+- NPV and IRR calculations.
+- Break-even month.
+- P10, P50 and P90 percentiles.
+- 20-bin probability histogram.
+- Tornado sensitivity elasticities.
+- Dynamic scenario and slider updates.
+
+### Dependency engine
+
+Currently supports:
+
+- Variable relationships.
+- Topological propagation.
+- Upstream variable selection.
+- Shock adjustments.
+- Downstream financial and operational consequences.
+
+### Knowledge graph
+
+Currently contains:
+
+- 14 nodes.
+- Interactive SVG visualization.
+- Panning and dragging.
+- Entity inspection.
+- Relationship filtering.
+
+### Seven-agent council
+
+Existing agent roles include:
+
+1. Chief Strategy Architect.
+2. Principal Intelligence Officer.
+3. Quantitative Analyst.
+4. Adversarial Red Team Lead.
+5. Stochastic Systems Modeler.
+6. Chief Risk Officer.
+7. Senior Council Arbiter.
+
+### Other existing functionality
+
+- Evidence classification.
+- Decision management.
+- Execution Kanban.
+- Reality Monitor.
+- Board approvals.
+- JSON decision archive.
+- System and Model Administration.
+
+## Current limitations
+
+The application currently uses:
+
+- In-memory server state.
+- Browser localStorage as a resilience fallback.
+- Seeded illustrative scenarios.
+- Simulated authentication.
+- Simulated single-executive workspace.
+- Static notification data.
+- Static audit entries in certain views.
+- A locally controlled model-selection toggle.
+- A static Quantitative Simulations preview inside Decision Lab.
+
+These limitations must be addressed according to the implementation phases below.
+
+---
+
+# 2. NON-NEGOTIABLE ENGINEERING RULES
+
+Before making any modifications, follow these rules.
+
+### Rule 1 — Inspect before modifying
+
+Perform a comprehensive audit of:
+
+- Repository structure.
+- Existing components.
+- Routing.
+- API endpoints.
+- Data structures.
+- Type definitions.
+- State management.
+- Simulation engine.
+- Dependency engine.
+- AI integrations.
+- Seed data.
+- Environment configuration.
+- Render deployment configuration.
+- Existing tests.
+- Existing documentation.
+
+Create a technical inventory of what exists, what works, what is incomplete, and what needs replacement.
+
+Do not assume the existing application matches this specification perfectly.
+
+### Rule 2 — Preserve existing functionality
+
+Do not delete or unnecessarily rewrite:
+
+- Working React components.
+- Existing navigation.
+- Working financial calculations.
+- Existing API contracts.
+- Interactive knowledge graph functionality.
+- Dependency propagation.
+- Agent Council workflows.
+- Decision management.
+- Existing visual identity.
+
+Improve existing implementations wherever practical.
+
+### Rule 3 — No fake functionality
+
+Never represent:
+
+- Static data as live data.
+- Simulated AI as actual AI.
+- Precomputed results as real simulations.
+- Unverified assumptions as established facts.
+- A successful API call as a successful business operation without validating the result.
+
+All functionality must either work or be explicitly labelled as unavailable, simulated, or demonstration-only.
+
+### Rule 4 — No hardcoded secrets
+
+Never expose:
+
+- Gemini API keys.
+- Database credentials.
+- Authentication secrets.
+- Private storage credentials.
+
+Keep secrets server-side and configure them through environment variables.
+
+### Rule 5 — Maintain TypeScript quality
+
+Use strict TypeScript wherever practical.
+
+Avoid:
+
+- Unnecessary any types.
+- Duplicated business logic.
+- Uncontrolled component state.
+- Fragile type assertions.
+- Excessive coupling.
+- Unvalidated API inputs.
+
+### Rule 6 — Work incrementally
+
+Implement the upgrades in phases.
+
+After each phase:
+
+1. Run relevant tests.
+2. Fix errors.
+3. Check existing functionality.
+4. Verify API integration.
+5. Update documentation.
+6. Record completed and incomplete work.
+
+Do not claim completion when functionality has only been scaffolded.
+
+### Rule 7 — Protect existing data
+
+Before introducing database migrations or replacing the current state-management architecture:
+
+- Preserve existing seed data.
+- Design a migration strategy.
+- Keep a recoverable backup.
+- Avoid destructive database operations.
+- Maintain compatibility during transition where practical.
+
+### Rule 8 — No unnecessary product expansion
+
+Prioritize reliability, intelligence quality, integration, and completeness over adding superficial features.
+
+Do not introduce unnecessary microservices, infrastructure complexity, paid services, or dependencies without a clear engineering reason.
+
+---
+
+# 3. PHASE ONE — INFRASTRUCTURE AND PERSISTENCE
+
+Priority: P0
+
+Objective: Eliminate the limitations caused by in-memory state and simulated authentication.
+
+## 3.1 PostgreSQL integration
+
+Introduce PostgreSQL as the primary persistent database.
+
+Evaluate Prisma or Drizzle ORM and choose the option best suited to the existing codebase.
+
+Create a normalized, maintainable schema.
+
+The database must support at minimum:
+
+### Organizational entities
+
+- Organizations.
+- Workspaces.
+- Users.
+- Workspace memberships.
+- Roles.
+- Permissions.
+- Invitations.
+- Sessions.
+
+### Decision entities
+
+- Decisions.
+- Decision objectives.
+- Decision constraints.
+- Decision versions.
+- Decision statuses.
+- Decision ownership.
+- Decision relationships.
+
+### Research entities
+
+- Evidence documents.
+- Evidence claims.
+- Claim classifications.
+- Source references.
+- Confidence assessments.
+- Contradictions.
+- Evidence relationships.
+- Document processing history.
+
+### Intelligence entities
+
+- Council sessions.
+- Agent configurations.
+- Agent outputs.
+- Agent disagreements.
+- Council verdicts.
+- Supporting evidence references.
+
+### Simulation entities
+
+- Simulation runs.
+- Scenario configurations.
+- Input assumptions.
+- Random seeds.
+- Simulation outputs.
+- Percentile results.
+- Sensitivity results.
+- Model versions.
+
+### Dependency entities
+
+- Variables.
+- Variable relationships.
+- Dependency graphs.
+- Shock events.
+- Propagation results.
+
+### Governance entities
+
+- Approval requests.
+- Approval votes.
+- Approval conditions.
+- Board decisions.
+- Comments.
+- Decision events.
+
+### Execution entities
+
+- Execution plans.
+- Tasks.
+- Task owners.
+- Milestones.
+- Budgets.
+- Deadlines.
+- Task status history.
+
+### Reality entities
+
+- Predicted metrics.
+- Actual metrics.
+- Observation dates.
+- Forecast errors.
+- Calibration records.
+- Strategic lessons.
+
+### System entities
+
+- Notifications.
+- Audit events.
+- Model configurations.
+- Application settings.
+
+Establish appropriate primary keys, foreign keys, unique constraints, indexes, timestamps, and organization ownership.
+
+Avoid unnecessarily duplicating data.
+
+## 3.2 Replace in-memory state
+
+Refactor the backend so persistent database records become the authoritative source of truth.
+
+Replace in-memory arrays and mutable server-side objects wherever they currently act as primary application storage.
+
+The application must:
+
+- Persist new decisions.
+- Persist updated decisions.
+- Persist uploaded evidence metadata and claims.
+- Persist council sessions and outputs.
+- Persist simulation configurations and results.
+- Persist dependency modifications.
+- Persist approvals.
+- Persist execution tasks.
+- Persist actual performance observations.
+- Persist audit events.
+
+Browser localStorage may remain for non-sensitive preferences and temporary UI resilience, but it must not be treated as the authoritative database.
+
+Implement safe synchronization between the frontend and backend.
+
+## 3.3 Database migrations
+
+Introduce version-controlled migrations.
+
+Provide:
+
+- Initial schema migration.
+- Safe subsequent migrations.
+- Development seed scripts.
+- Production initialization procedures.
+- Database health checks.
+
+Never automatically overwrite production records with development seed data.
+
+## 3.4 Authentication
+
+Replace simulated authentication with real authentication.
+
+Implement:
+
+- Secure login.
+- Logout.
+- Session management.
+- Session expiration.
+- Secure password hashing if passwords are supported.
+- Secure cookies where applicable.
+- CSRF protections appropriate to the authentication architecture.
+- Password reset workflow if password-based accounts are introduced.
+- Account-level security controls.
+
+Choose an appropriate authentication strategy compatible with the existing architecture.
+
+Do not implement custom cryptography.
+
+## 3.5 Role-based access control
+
+Introduce roles such as:
+
+- Organization Owner.
+- Administrator.
+- Executive.
+- Analyst.
+- Researcher.
+- Reviewer.
+- Read-only Observer.
+
+Permissions must be enforced on the backend.
+
+Frontend visibility alone is not authorization.
+
+Define access rules for:
+
+- Creating decisions.
+- Editing decisions.
+- Viewing sensitive evidence.
+- Running simulations.
+- Triggering the Council.
+- Requesting approvals.
+- Casting approval votes.
+- Ratifying decisions.
+- Managing execution tasks.
+- Exporting archives.
+- Configuring models.
+- Managing users.
+
+## 3.6 Multi-tenant workspace isolation
+
+Allow multiple organizations and workspaces.
+
+Each organization must only access its authorized records.
+
+Implement:
+
+- Organization membership.
+- Workspace membership.
+- Workspace-level permissions.
+- Organization-level data ownership.
+- Tenant-aware database queries.
+- Cross-tenant access protection.
+
+Evaluate PostgreSQL Row-Level Security as an additional isolation mechanism where appropriate.
+
+Never rely exclusively on frontend filtering to enforce tenant boundaries.
+
+## 3.7 Seed data and demo separation
+
+Maintain a dedicated demonstration workspace.
+
+Separate:
+
+- Development seed data.
+- Demonstration scenarios.
+- Actual user-generated records.
+- Production data.
+
+Provide a resettable demo environment without exposing or overwriting real organizational information.
+
+## Phase One acceptance criteria
+
+- Data survives server restarts.
+- Data survives browser refreshes.
+- Authenticated users can access their authorized workspaces.
+- Unauthorized users cannot access protected records.
+- Multiple organizations remain isolated.
+- Migrations work reliably.
+- Seed data cannot overwrite real records.
+- Existing core workflows remain operational.
+
+---
+
+# 4. PHASE TWO — RESEARCH AND INTELLIGENCE ENGINE
+
+Priority: P0
+
+Objective: Turn the Research Library and Agent Council into evidence-grounded intelligence systems.
+
+## 4.1 Document ingestion
+
+Expand the Research Library to support:
+
+- PDF.
+- DOCX.
+- XLSX.
+- CSV.
+- TXT.
+- Markdown.
+
+Use secure document-processing libraries.
+
+Implement:
+
+- File validation.
+- File size limits.
+- MIME validation.
+- Secure storage.
+- Document metadata.
+- Extraction status.
+- Processing timestamps.
+- Error reporting.
+- Duplicate detection where appropriate.
+
+Do not execute uploaded documents or embedded scripts.
+
+For scanned PDFs, consider OCR as an optional extension.
+
+## 4.2 Evidence extraction
+
+Improve the Gemini-powered extraction endpoint.
+
+Every extracted claim must contain:
+
+- Claim text.
+- Classification.
+- Original source document.
+- Page or section reference where available.
+- Supporting source passage.
+- Extraction timestamp.
+- Confidence assessment.
+- Verification status.
+- Associated decision.
+
+Maintain the four existing classifications:
+
+FACT  
+ASSUMPTION  
+HYPOTHESIS  
+RECOMMENDATION
+
+Define clear classification rules.
+
+A claim must not be classified as a FACT merely because an AI model generated it confidently.
+
+Distinguish:
+
+- Documented facts.
+- Independently verified facts.
+- Unverified assertions.
+- Management assumptions.
+- Testable hypotheses.
+- Strategic recommendations.
+
+## 4.3 Source traceability
+
+Every material conclusion must be traceable to its source.
+
+Implement:
+
+- Document references.
+- Page references.
+- Text excerpts.
+- Claim-to-document relationships.
+- Claim-to-decision relationships.
+- Evidence provenance.
+
+Where the source does not support a conclusion, explicitly identify the limitation.
+
+## 4.4 Confidence scoring
+
+Develop a transparent confidence framework.
+
+Confidence should consider:
+
+- Source quality.
+- Source recency.
+- Independent corroboration.
+- Contradictory evidence.
+- Extraction reliability.
+- Verification status.
+
+Do not present an arbitrary LLM-generated number as an objective probability of truth.
+
+Explain the factors contributing to each score.
+
+## 4.5 Contradiction detection
+
+Introduce an evidence contradiction engine.
+
+Identify:
+
+- Conflicting claims.
+- Different estimates of the same metric.
+- Inconsistent assumptions.
+- Outdated evidence.
+- Disagreements between management projections and external research.
+
+Show both sides of a contradiction.
+
+Allow authorized users to resolve, qualify, or retain unresolved conflicts.
+
+Never silently discard contradictory evidence.
+
+## 4.6 Evidence freshness
+
+Track:
+
+- Publication dates.
+- Last verification dates.
+- Expiration or review dates where relevant.
+- Source freshness.
+- Stale evidence warnings.
+
+Allow configurable freshness policies for different evidence categories.
+
+## 4.7 Evidence Dependency Mapping
+
+Introduce a system that identifies which claims depend on which other claims or assumptions.
+
+For example:
+
+A market expansion decision might depend on:
+
+- Market growth.
+- Customer acquisition costs.
+- Regulatory approval.
+- Customer conversion.
+- Operating costs.
+
+If several conclusions depend on one unverified assumption, KAIROS should identify that concentration.
+
+Provide a visual dependency relationship view.
+
+Allow users to inspect the evidence chain supporting important strategic conclusions.
+
+---
+
+# 5. PHASE TWO — SEVEN-AGENT COUNCIL UPGRADE
+
+Treat the Agent Council as a dedicated intelligence subsystem.
+
+Preserve the seven existing agent identities.
+
+## 5.1 Define individual agent mandates
+
+### 1. Chief Strategy Architect
+
+Responsible for:
+
+- Strategic coherence.
+- Competitive positioning.
+- Long-term objectives.
+- Strategic alternatives.
+- Alignment with organizational constraints.
+
+### 2. Principal Intelligence Officer
+
+Responsible for:
+
+- Research synthesis.
+- Evidence retrieval.
+- Source validation.
+- Information gaps.
+- Conflicting intelligence.
+
+### 3. Quantitative Analyst
+
+Responsible for:
+
+- Financial assumptions.
+- Valuation.
+- Cash flows.
+- Returns.
+- Unit economics.
+- Quantitative consistency.
+
+### 4. Adversarial Red Team Lead
+
+Responsible for:
+
+- Challenging the proposed decision.
+- Identifying unsupported assumptions.
+- Finding failure scenarios.
+- Identifying logical weaknesses.
+- Developing alternative interpretations.
+
+This agent must not simply repeat the other agents' findings.
+
+### 5. Stochastic Systems Modeler
+
+Responsible for:
+
+- Uncertainty.
+- Probability distributions.
+- Scenario sensitivity.
+- Model assumptions.
+- Outcome ranges.
+- Simulation interpretation.
+
+### 6. Chief Risk Officer
+
+Responsible for:
+
+- Financial risk.
+- Operational risk.
+- Regulatory risk.
+- Concentration risk.
+- Execution risk.
+- Downside exposure.
+
+### 7. Senior Council Arbiter
+
+Responsible for:
+
+- Comparing the agents' findings.
+- Identifying unresolved disagreements.
+- Evaluating evidence quality.
+- Producing a structured final assessment.
+- Documenting conditions and uncertainties.
+
+## 5.2 Genuine multi-agent orchestration
+
+Implement structured orchestration.
+
+Each agent should receive:
+
+- The decision context.
+- Relevant evidence.
+- Relevant financial assumptions.
+- Its specific mandate.
+- Applicable constraints.
+- Previous deliberation outputs where appropriate.
+
+Avoid simply generating seven differently named responses from the same undifferentiated prompt.
+
+Use a structured orchestration pipeline:
+
+1. Context preparation.
+2. Evidence retrieval.
+3. Independent agent analysis.
+4. Cross-agent review.
+5. Adversarial challenge.
+6. Reassessment.
+7. Final arbitration.
+
+Use parallel execution for independent agents where practical.
+
+Use controlled sequential execution for tasks that depend on previous outputs.
+
+## 5.3 Structured agent outputs
+
+Each agent should return structured information containing:
+
+- Executive finding.
+- Key observations.
+- Supporting evidence references.
+- Critical assumptions.
+- Risks.
+- Uncertainties.
+- Recommended actions.
+- Confidence rationale.
+
+Validate AI outputs against schemas before saving them.
+
+## 5.4 Agent disagreement
+
+Do not artificially force consensus.
+
+Record:
+
+- Areas of agreement.
+- Areas of disagreement.
+- Unresolved questions.
+- Evidence responsible for disagreement.
+- Assumptions driving different conclusions.
+
+## 5.5 Final Council verdict
+
+Provide structured outcomes such as:
+
+- Proceed.
+- Proceed with conditions.
+- Defer pending evidence.
+- Reject.
+- Escalate for further review.
+
+These are advisory outputs, not automatic authorization to commit company capital.
+
+Human approval must remain explicit.
+
+## 5.6 AI reliability and fallback
+
+Preserve deterministic fallback behaviour.
+
+However, clearly label:
+
+- Gemini-generated outputs.
+- Rule-based outputs.
+- Cached outputs.
+- Demonstration outputs.
+
+Never imply that a seven-agent deliberation occurred if the application only returned a fallback response.
+
+Implement:
+
+- Request timeouts.
+- Retry policies.
+- Rate-limit handling.
+- Structured error reporting.
+- Token and cost tracking.
+- Model version tracking.
+- Prompt version tracking.
+- Output evaluation.
+
+## 5.7 Model administration
+
+Fix the current local-only model-selection toggle.
+
+Model selection must be controlled by backend configuration.
+
+Support:
+
+- Available model configuration.
+- Model version.
+- Provider configuration.
+- Environment-based secrets.
+- Authorized administrative changes.
+- Persistent settings.
+- Configuration history.
+
+Never allow users to expose secret API keys through the frontend.
+
+The interface must show the actual model configuration used for each operation.
+
+---
+
+# 6. PHASE THREE — QUANTITATIVE AND FINANCIAL INTELLIGENCE
+
+Priority: P0/P1
+
+Objective: Make the financial modelling engine mathematically reliable, transparent, reproducible, and useful for strategic decisions.
+
+Preserve the existing simulation engine.
+
+Do not replace a functioning implementation without a documented reason.
+
+## 6.1 Statistical validation
+
+Create a dedicated automated test suite for:
+
+- Random number generation.
+- Normal distribution sampling.
+- Distribution parameters.
+- NPV.
+- IRR.
+- Break-even calculations.
+- Percentile calculations.
+- Histograms.
+- Sensitivity analysis.
+- Scenario transformations.
+
+Test numerical results against independently calculated reference cases.
+
+## 6.2 Correlated input variables
+
+Extend the simulation engine to support correlated variables.
+
+Examples:
+
+- CAC and advertising expenditure.
+- Revenue growth and customer conversion.
+- Operating expenses and expansion activity.
+- Interest rates and financing costs.
+
+Use a statistically appropriate correlation method, such as Cholesky decomposition for a valid positive-definite correlation matrix.
+
+Validate correlation matrices.
+
+Do not introduce correlations without documented assumptions.
+
+Allow independent variables where independence is justified.
+
+## 6.3 Configurable distributions
+
+Support appropriate input distributions, including:
+
+- Normal.
+- Lognormal.
+- Uniform.
+- Triangular.
+- Discrete distributions where relevant.
+
+Provide sensible parameter validation.
+
+Make distributions configurable according to the financial model.
+
+Do not assume every business variable follows a normal distribution.
+
+## 6.4 Expanded financial modelling
+
+Where appropriate, extend the financial engine to include:
+
+- Revenue projections.
+- Customer acquisition costs.
+- Customer lifetime value.
+- Conversion rates.
+- Churn.
+- Contribution margins.
+- Operating expenses.
+- Working capital.
+- Capital expenditure.
+- Debt financing.
+- Interest costs.
+- Tax assumptions.
+- Discount rates.
+- Free cash flow.
+- NPV.
+- IRR.
+- Payback period.
+- Break-even analysis.
+
+Avoid adding financial metrics without properly defining their formulas and assumptions.
+
+## 6.5 Scenario comparison
+
+Allow executives to compare multiple strategic alternatives.
+
+For example:
+
+- Enter a new market.
+- Delay expansion.
+- Acquire a competitor.
+- Launch a new product.
+
+Compare:
+
+- Capital requirements.
+- Expected returns.
+- Downside exposure.
+- Cash runway.
+- Break-even period.
+- Profitability distribution.
+- Sensitivity to key variables.
+
+Every scenario must have an identifiable configuration and saved simulation run.
+
+## 6.6 Reproducibility
+
+Persist:
+
+- Random seed.
+- Input variables.
+- Distribution parameters.
+- Model version.
+- Simulation count.
+- Execution timestamp.
+- Output metrics.
+
+Identical inputs and identical seeds must produce reproducible results.
+
+## 6.7 Sensitivity analysis
+
+Improve the existing Tornado analysis.
+
+Show:
+
+- Most influential variables.
+- Direction of impact.
+- Relative sensitivity.
+- Model assumptions.
+- Sensitivity ranges.
+
+Where appropriate, distinguish local sensitivity from global sensitivity.
+
+## 6.8 Statistical diagnostics
+
+Provide:
+
+- Distribution visualizations.
+- Percentile intervals.
+- Histogram analysis.
+- Convergence diagnostics.
+- Simulation stability checks.
+- Input assumption warnings.
+
+Do not present modelled outcome probabilities as guaranteed real-world probabilities.
+
+Clearly communicate that the results depend on the selected assumptions and probability distributions.
+
+## 6.9 Quantitative Simulations preview fix
+
+The static Quantitative Simulations card inside Decision Lab currently displays hardcoded figures.
+
+Remove the static figures.
+
+Connect the preview to actual saved simulation data or the live simulation API.
+
+If no simulation exists, show a proper empty state.
+
+Never display stale demonstration results as current live financial outputs.
+
+## 6.10 Financial validation test cases
+
+Create automated reference tests.
+
+Examples:
+
+- Zero-growth scenarios.
+- Zero-debt scenarios.
+- Increasing discount rates.
+- Increasing CAC.
+- Declining conversion.
+- Increasing operating expenses.
+- Negative cash flow.
+- Break-even edge cases.
+- Identical-seed reproducibility.
+
+Ensure that the expected financial direction is mathematically consistent under controlled conditions.
+
+---
+
+# 7. PHASE THREE — DEPENDENCY ENGINE UPGRADE
+
+Objective: Make business-variable propagation transparent and reliable.
+
+Preserve the existing topological dependency engine.
+
+Extend it to support:
+
+- Configurable variable definitions.
+- Typed variable relationships.
+- Mathematical transformation functions.
+- Dependency validation.
+- Circular dependency detection.
+- Invalid relationship handling.
+- Missing input warnings.
+- Shock propagation.
+- Downstream impact calculations.
+- Scenario-specific dependency graphs.
+
+## 7.1 Dependency inspection
+
+For every affected variable, show:
+
+- Original value.
+- Modified value.
+- Percentage change.
+- Upstream cause.
+- Propagation path.
+- Calculation used.
+- Downstream effects.
+
+## 7.2 Sensitivity propagation
+
+Allow executives to modify one or multiple inputs.
+
+Examples:
+
+- CAC increases by 50%.
+- Conversion declines by 20%.
+- Financing costs increase.
+- Market growth slows.
+- Operating expenses rise.
+
+Recalculate the downstream variables.
+
+## 7.3 Dependency reliability
+
+Detect:
+
+- Circular relationships.
+- Missing variables.
+- Invalid edges.
+- Disconnected variables.
+- Conflicting formulas.
+
+Prevent invalid dependency configurations from producing misleading results.
+
+## 7.4 Scenario integration
+
+Connect the Dependency Engine with the Simulation Chamber.
+
+A change in a business assumption should be capable of updating the relevant scenario inputs.
+
+The user must be able to inspect the impact before saving or committing the revised scenario.
+
+---
+
+# 8. PHASE FOUR — CONNECTED DECISION LIFECYCLE
+
+Priority: P1
+
+Objective: Make every KAIROS module operate as part of one continuous decision-management system.
+
+## 8.1 Decision creation
+
+Allow executives to create a decision containing:
+
+- Title.
+- Strategic problem.
+- Description.
+- Objectives.
+- Financial constraints.
+- Time horizon.
+- Capital requirements.
+- Responsible owner.
+- Organizational context.
+- Relevant business unit.
+- Success criteria.
+
+Every decision must have a unique identifier.
+
+## 8.2 Lifecycle states
+
+Implement explicit decision states.
+
+Suggested lifecycle:
+
+- Draft.
+- Research.
+- Under Analysis.
+- Council Review.
+- Simulation.
+- Pending Approval.
+- Approved.
+- Approved with Conditions.
+- Rejected.
+- Deferred.
+- Execution.
+- Monitoring.
+- Completed.
+- Archived.
+
+Define valid state transitions.
+
+Do not allow arbitrary status changes that bypass governance.
+
+## 8.3 Cross-module integration
+
+Every module must reference the same underlying decision record.
+
+A decision must connect to:
+
+- Research evidence.
+- Evidence claims.
+- Dependency graph.
+- Council session.
+- Simulation runs.
+- Council verdict.
+- Approval records.
+- Execution plans.
+- Actual performance metrics.
+- Historical lessons.
+
+Avoid duplicating information between modules.
+
+## 8.4 Decision versioning
+
+Maintain version history.
+
+When material assumptions, financial models or strategic objectives change:
+
+- Create a new version.
+- Record the changes.
+- Preserve the previous version.
+- Record the author.
+- Record the timestamp.
+- Identify affected evidence and simulations.
+
+Never silently overwrite an approved strategic decision.
+
+---
+
+# 9. PHASE FOUR — DECISION GOVERNANCE AND BOARD APPROVALS
+
+Objective: Make board authorization an actual governed workflow rather than a simulated interaction.
+
+Implement:
+
+- Approval requests.
+- Approval conditions.
+- Assigned reviewers.
+- Reviewer comments.
+- Individual votes.
+- Voting timestamps.
+- Approval thresholds.
+- Quorum rules where configured.
+- Final ratification.
+- Rejection and deferral.
+- Approval history.
+
+Support configurable governance policies.
+
+An authorized user must be able to submit a decision for approval.
+
+Reviewers must be able to inspect the underlying:
+
+- Evidence.
+- Assumptions.
+- Council findings.
+- Financial simulations.
+- Risk analysis.
+- Requested capital.
+- Proposed execution plan.
+
+Approval decisions must be recorded persistently.
+
+Do not allow a user to approve their own proposal when the configured governance policy prohibits it.
+
+Implement a clear distinction between AI recommendations and formal human authorization.
+
+---
+
+# 10. PHASE FOUR — EXECUTION ROOM
+
+Objective: Turn approved decisions into accountable execution plans.
+
+Preserve the existing four-column Kanban experience.
+
+Improve it with:
+
+- Decision-linked tasks.
+- Task owners.
+- Deadlines.
+- Budgets.
+- Priority.
+- Dependencies.
+- Milestones.
+- Progress tracking.
+- Completion evidence.
+- Task status history.
+- Comments.
+- Blockers.
+- Overdue indicators.
+
+Suggested task states:
+
+- Backlog.
+- Planned.
+- In Progress.
+- Under Review.
+- Blocked.
+- Completed.
+
+Ensure the board reflects actual backend data.
+
+When an approval is granted, provide an appropriate workflow to generate an execution plan.
+
+Do not automatically launch consequential activities without explicit user authorization.
+
+Connect execution progress with the originating strategic decision.
+
+---
+
+# 11. PHASE FOUR — REALITY MONITOR
+
+Objective: Create a measurable feedback loop between strategic predictions and real outcomes.
+
+## 11.1 Prediction tracking
+
+For each strategic decision, preserve the original forecast.
+
+Track metrics such as:
+
+- Revenue.
+- Operating costs.
+- Customer acquisition cost.
+- Conversion.
+- Profit margins.
+- Cash flow.
+- Capital expenditure.
+- Market growth.
+- Break-even date.
+
+Record the forecast horizon and observation frequency.
+
+## 11.2 Actual outcome entry
+
+Allow authorized users to submit actual performance metrics.
+
+Record:
+
+- Observed value.
+- Observation date.
+- Reporting period.
+- Source.
+- Responsible user.
+- Verification status.
+
+Support future integration with external data sources, but do not invent live integrations.
+
+## 11.3 Forecast-versus-actual comparison
+
+Calculate:
+
+- Absolute error.
+- Percentage error where mathematically appropriate.
+- Forecast bias.
+- Variance.
+- Directional accuracy.
+- Error over time.
+
+Handle zero denominators, missing values and undefined percentage errors correctly.
+
+## 11.4 Root-cause investigation
+
+Allow users to investigate why forecasts differed from actual outcomes.
+
+Classify causes such as:
+
+- Incorrect assumptions.
+- Unexpected market conditions.
+- Execution failure.
+- Regulatory changes.
+- Model limitations.
+- External shocks.
+- Data quality problems.
+
+Preserve the reasoning behind each post-mortem.
+
+## 11.5 Calibration
+
+Track historical forecast performance.
+
+Where sufficient observations exist, evaluate:
+
+- Forecast accuracy.
+- Systematic overestimation.
+- Systematic underestimation.
+- Calibration of probabilistic forecasts.
+- Performance across different decision categories.
+
+Do not claim a forecasting model has improved unless measurable evidence supports that conclusion.
+
+## 11.6 Institutional lessons
+
+Preserve lessons from completed decisions.
+
+Allow future decision processes to retrieve relevant historical lessons.
+
+KAIROS should be able to identify similar historical decisions and highlight previously observed failure patterns.
+
+---
+
+# 12. PHASE FOUR — DECISION INTELLIGENCE SCORECARD
+
+Introduce a transparent Decision Intelligence Scorecard.
+
+Evaluate decisions across:
+
+1. Evidence quality.
+2. Assumption reliability.
+3. Strategic coherence.
+4. Financial robustness.
+5. Risk exposure.
+6. Execution readiness.
+7. Forecast calibration.
+
+Each dimension must have documented evaluation criteria.
+
+Show:
+
+- Score.
+- Supporting observations.
+- Missing information.
+- Unresolved risks.
+- Reasons for the assessment.
+- Areas requiring human review.
+
+Do not create arbitrary AI-generated scores without explainable methodology.
+
+Keep decision quality distinct from realized financial performance.
+
+A decision can be well reasoned and still experience an adverse outcome because of uncertainty.
+
+---
+
+# 13. PHASE FOUR — STRATEGIC DECISION COMPARISON
+
+Introduce a dedicated comparison capability.
+
+Allow users to compare up to several competing strategic alternatives.
+
+Examples:
+
+- Enter a new geographical market.
+- Delay market entry.
+- Acquire an existing competitor.
+- Develop the capability internally.
+
+Compare:
+
+- Capital allocation.
+- NPV.
+- IRR.
+- Payback.
+- Break-even.
+- Cash runway.
+- Downside exposure.
+- Key assumptions.
+- Evidence quality.
+- Execution complexity.
+- Strategic risks.
+- Expected outcomes.
+
+Use the same financial methodology and comparable assumptions where appropriate.
+
+Allow executives to identify which assumptions materially distinguish the alternatives.
+
+Do not declare one strategy superior merely because its expected return is higher.
+
+Include risk and uncertainty.
+
+---
+
+# 14. PHASE FOUR — WHAT-CHANGED INTELLIGENCE
+
+Introduce a proactive decision-monitoring capability.
+
+The objective is to identify new information that may materially affect existing strategic decisions.
+
+Potential inputs include:
+
+- Updated financial results.
+- New market research.
+- Regulatory announcements.
+- Changes in operating assumptions.
+- Actual performance data.
+- New evidence documents.
+
+When new evidence is entered, identify potentially affected decisions.
+
+Show:
+
+- What changed.
+- Which evidence changed.
+- Which assumptions are affected.
+- Which decisions depend on those assumptions.
+- Potential financial implications.
+- Whether fresh simulation is recommended.
+- Whether human review is required.
+
+Do not invent external monitoring integrations.
+
+Begin with changes inside KAIROS itself.
+
+External integrations may be introduced later through authorized and documented connectors.
+
+---
+
+# 15. PHASE FIVE — AUDITABILITY AND ENTERPRISE SECURITY
+
+Priority: P1
+
+Objective: Make KAIROS safe and accountable enough for controlled organizational use.
+
+## 15.1 Event-driven audit trail
+
+Replace static audit entries with actual event records.
+
+Record events such as:
+
+- Decision created.
+- Decision modified.
+- Evidence uploaded.
+- Claim extracted.
+- Claim verified.
+- Council executed.
+- Simulation completed.
+- Dependency modified.
+- Approval requested.
+- Vote submitted.
+- Decision ratified.
+- Task assigned.
+- Task completed.
+- Actual metric recorded.
+- Decision archived.
+- Model configuration changed.
+
+Each event should record:
+
+- Unique event ID.
+- Organization.
+- Workspace.
+- User.
+- Action.
+- Entity type.
+- Entity ID.
+- Timestamp.
+- Relevant metadata.
+- Previous and resulting state where appropriate.
+
+Avoid storing sensitive secrets in audit metadata.
+
+## 15.2 Append-only audit architecture
+
+Implement restricted audit-event modification.
+
+For stronger integrity guarantees, introduce:
+
+- Cryptographic event hashes.
+- Previous-event hash references.
+- Hash-chain verification.
+- Restricted deletion permissions.
+- Integrity verification procedures.
+
+Clearly distinguish tamper-evident logging from legally certified immutability.
+
+## 15.3 Application security
+
+Implement:
+
+- Server-side validation.
+- Request size limits.
+- Rate limiting.
+- Authentication protections.
+- Authorization checks.
+- Secure headers.
+- CSRF protection where applicable.
+- Safe error handling.
+- SQL injection prevention through parameterized database operations.
+- XSS protection.
+- Secure file upload validation.
+- Dependency vulnerability checks.
+- Environment secret management.
+
+## 15.4 API security
+
+Protect every sensitive endpoint.
+
+Validate:
+
+- Authentication.
+- Organization membership.
+- Workspace access.
+- Role permissions.
+- Input schema.
+- Resource ownership.
+
+Prevent unauthorized access through manipulated IDs.
+
+## 15.5 Document security
+
+Implement:
+
+- Secure file storage.
+- Access-controlled document retrieval.
+- File validation.
+- Upload limits.
+- Safe processing.
+- Retention policies.
+- Deletion procedures.
+- Organization-level isolation.
+
+## 15.6 Operational reliability
+
+Introduce:
+
+- Structured logging.
+- Error monitoring.
+- Health endpoints.
+- Database connectivity checks.
+- Graceful shutdown.
+- Retry handling.
+- Request timeouts.
+- Background processing where appropriate.
+- Backup procedures.
+- Recovery documentation.
+
+Ensure the Render deployment starts reliably.
+
+---
+
+# 16. PHASE SIX — EXECUTIVE PRODUCT EXPERIENCE
+
+Priority: P2
+
+Objective: Deliver a polished, coherent, professional institutional software experience.
+
+## 16.1 Preserve the visual identity
+
+Retain KAIROS's existing:
+
+- Dark institutional visual direction.
+- Premium financial-terminal aesthetic.
+- Typography.
+- Gold and restrained accent treatment.
+- Information hierarchy.
+- Navigation structure.
+- Existing branding.
+
+Do not replace the interface with a generic SaaS template.
+
+Do not redesign the product without a clear usability reason.
+
+## 16.2 Onboarding
+
+Introduce first-time onboarding.
+
+Explain:
+
+- What KAIROS does.
+- How to create a decision.
+- How to upload evidence.
+- How to run the Council.
+- How to simulate financial outcomes.
+- How to request approval.
+- How to monitor reality.
+
+Provide an optional guided walkthrough.
+
+## 16.3 Empty states
+
+Create proper empty states for:
+
+- No decisions.
+- No evidence.
+- No Council sessions.
+- No simulations.
+- No dependency relationships.
+- No pending approvals.
+- No execution tasks.
+- No actual performance observations.
+
+Demonstration data must be explicitly labelled.
+
+## 16.4 Global search
+
+Introduce search across:
+
+- Decisions.
+- Evidence.
+- Documents.
+- Claims.
+- Council sessions.
+- Simulation runs.
+- Execution tasks.
+- Historical decisions.
+
+Respect authorization and workspace boundaries.
+
+## 16.5 Notifications
+
+Replace static header notifications with event-driven notifications.
+
+Support:
+
+- Approval requests.
+- Pending votes.
+- Completed Council sessions.
+- Simulation completion.
+- Overdue tasks.
+- Blocked execution.
+- Evidence review requests.
+- Material decision changes.
+
+Allow users to mark notifications as read.
+
+## 16.6 Loading and error states
+
+Implement consistent:
+
+- Loading indicators.
+- Skeleton screens.
+- Success feedback.
+- Error messages.
+- Retry actions.
+- Empty states.
+- Disabled states.
+
+Never leave users uncertain about whether an operation completed.
+
+## 16.7 Responsive design
+
+Review all modules for:
+
+- Desktop.
+- Laptop.
+- Tablet.
+- Mobile.
+
+Prioritize desktop and laptop executive workflows while ensuring smaller screens remain usable.
+
+## 16.8 Accessibility
+
+Improve:
+
+- Keyboard navigation.
+- Focus states.
+- Semantic HTML.
+- Accessible labels.
+- Color contrast.
+- Screen-reader compatibility.
+- Interactive graph accessibility.
+
+---
+
+# 17. EXECUTIVE REPORTING AND EXPORTS
+
+Introduce professionally formatted decision reports.
+
+Allow authorized users to export a decision package containing:
+
+1. Executive summary.
+2. Strategic problem.
+3. Proposed decision.
+4. Objectives and constraints.
+5. Evidence summary.
+6. Assumption register.
+7. Contradictory evidence.
+8. Council findings.
+9. Financial assumptions.
+10. Scenario comparison.
+11. Monte Carlo results.
+12. Sensitivity analysis.
+13. Risk assessment.
+14. Approval history.
+15. Execution plan.
+16. Reality-monitoring metrics.
+
+Support:
+
+- PDF reports.
+- JSON archives.
+- CSV exports where appropriate.
+
+Reports must display:
+
+- Decision identifier.
+- Version.
+- Generation timestamp.
+- Data freshness.
+- Model version.
+- Relevant caveats.
+- Demonstration-data labels where applicable.
+
+Preserve the existing JSON archive functionality and strengthen it.
+
+Do not claim that an exported report is a formally approved board document unless the relevant approval workflow has been completed.
+
+---
+
+# 18. FINAL TEN-MODULE PRODUCT REQUIREMENTS
+
+The final KAIROS application must maintain and strengthen its ten existing navigation environments.
+
+## MODULE 1 — COMMAND CENTRE
+
+Must provide:
+
+- Executive overview.
+- Active decision portfolio.
+- Pending approvals.
+- Risk indicators.
+- Execution progress.
+- Intelligence network overview.
+- Reality calibration.
+- Relevant notifications.
+- Recent decision activity.
+
+All displayed information must come from actual authorized application data.
+
+## MODULE 2 — DECISION LAB
+
+Must provide:
+
+- Decision creation.
+- Strategic problem definition.
+- Objectives.
+- Constraints.
+- Decision versioning.
+- Evidence connections.
+- Scenario comparison.
+- Council initiation.
+- Approval submission.
+- Decision status tracking.
+
+Remove static quantitative summary figures.
+
+## MODULE 3 — RESEARCH LIBRARY
+
+Must provide:
+
+- Document uploads.
+- Document extraction.
+- Claim classification.
+- Source provenance.
+- Confidence rationale.
+- Contradiction detection.
+- Evidence freshness.
+- Claim verification.
+- Evidence dependency mapping.
+
+## MODULE 4 — INTELLIGENCE NETWORK
+
+Must provide:
+
+- Interactive knowledge graph.
+- Entity relationships.
+- Decision dependencies.
+- Evidence relationships.
+- Variable relationships.
+- Node inspection.
+- Relationship filtering.
+- Graph validation.
+- Search.
+- Clear relationship explanations.
+
+Preserve the existing interactive 14-node graph as the starting point.
+
+Support future graph expansion.
+
+## MODULE 5 — DEPENDENCY ENGINE
+
+Must provide:
+
+- Variable configuration.
+- Dependency relationships.
+- Shock propagation.
+- Topological recalculation.
+- Circular dependency detection.
+- Impact inspection.
+- Scenario integration.
+- Calculation transparency.
+
+## MODULE 6 — AGENT COUNCIL
+
+Must provide:
+
+- Seven dedicated agent mandates.
+- Independent analysis.
+- Evidence-grounded reasoning.
+- Agent disagreements.
+- Adversarial review.
+- Final arbitration.
+- Structured verdicts.
+- Execution and model metadata.
+- Explicit fallback identification.
+
+## MODULE 7 — SIMULATION CHAMBER
+
+Must provide:
+
+- Actual Monte Carlo calculations.
+- Configurable financial assumptions.
+- Scenario selection.
+- Correlated variables where appropriate.
+- Percentile distributions.
+- NPV and IRR.
+- Break-even analysis.
+- Probability histograms.
+- Tornado sensitivity.
+- Reproducible runs.
+- Statistical validation.
+- Saved results.
+
+## MODULE 8 — EXECUTION ROOM
+
+Must provide:
+
+- Decision-linked Kanban.
+- Owners.
+- Deadlines.
+- Budgets.
+- Priorities.
+- Milestones.
+- Dependencies.
+- Comments.
+- Blockers.
+- Completion tracking.
+- Execution history.
+
+## MODULE 9 — REALITY MONITOR
+
+Must provide:
+
+- Original predictions.
+- Actual observations.
+- Forecast-versus-actual analysis.
+- Error calculations.
+- Root-cause investigation.
+- Calibration.
+- Historical lessons.
+- Decision outcome tracking.
+
+## MODULE 10 — DECISION ARCHIVE AND SYSTEM ADMINISTRATION
+
+Preserve both existing capabilities within the appropriate navigation environment.
+
+Decision Archive must provide:
+
+- Complete decision history.
+- Decision versions.
+- Historical approvals.
+- Archived evidence.
+- Simulation history.
+- Outcome records.
+- JSON export.
+- Decision report access.
+
+System Administration must provide:
+
+- User management.
+- Organization settings.
+- Workspace configuration.
+- Role management.
+- Model configuration.
+- System health.
+- Application settings.
+- Configuration history.
+
+All administrative operations must be authorized and audited.
+
+---
+
+# 19. TESTING AND QUALITY ASSURANCE
+
+Create a comprehensive testing strategy.
+
+## 19.1 Unit tests
+
+Test:
+
+- Financial formulas.
+- Simulation distributions.
+- Percentile calculations.
+- Dependency propagation.
+- Classification validation.
+- Permission rules.
+- Decision transitions.
+- Forecast error calculations.
+- Data validation.
+
+## 19.2 Integration tests
+
+Test:
+
+- Frontend-to-backend communication.
+- Database persistence.
+- Evidence extraction.
+- Council execution.
+- Simulation API.
+- Approval workflows.
+- Execution workflows.
+- Reality-monitoring updates.
+- Archive exports.
+
+## 19.3 End-to-end tests
+
+Simulate a complete user journey:
+
+1. User logs in.
+2. User creates an organization workspace.
+3. User creates a strategic decision.
+4. User uploads research documents.
+5. KAIROS extracts and classifies evidence.
+6. User inspects claims and sources.
+7. User creates or reviews dependencies.
+8. User executes the seven-agent Council.
+9. Council returns findings and disagreement.
+10. User runs a financial simulation.
+11. User compares alternative scenarios.
+12. User submits the decision for approval.
+13. Authorized reviewers vote.
+14. Decision is ratified.
+15. Execution tasks are generated.
+16. Owners update task progress.
+17. Actual metrics are recorded.
+18. Reality Monitor calculates forecast errors.
+19. Historical lessons are preserved.
+20. Decision is archived.
+
+The workflow must operate using persistent records, not hardcoded demonstration responses.
+
+## 19.4 Security tests
+
+Test:
+
+- Unauthorized API access.
+- Cross-organization access.
+- Cross-workspace access.
+- Privilege escalation.
+- Manipulated entity IDs.
+- Invalid file uploads.
+- Rate limiting.
+- Session expiration.
+- Unauthorized approvals.
+- Sensitive-data leakage.
+
+## 19.5 Regression tests
+
+Verify that existing functionality remains intact.
+
+Do not allow new features to break:
+
+- Knowledge graph interaction.
+- Dependency propagation.
+- Monte Carlo calculations.
+- Agent Council.
+- Evidence extraction.
+- Decision management.
+- Approval workflows.
+- Execution Kanban.
+- Reality Monitor.
+- JSON exports.
+
+---
+
+# 20. DEPLOYMENT AND PRODUCTION READINESS
+
+The current application is deployed on Render.
+
+Preserve the existing deployment approach unless a technical limitation justifies a change.
+
+Review:
+
+- Build commands.
+- Start commands.
+- TypeScript compilation.
+- Vite production build.
+- Static asset serving.
+- API routing.
+- Environment variables.
+- Database connectivity.
+- Health checks.
+- Graceful startup.
+- Graceful shutdown.
+
+Introduce production and development environment separation.
+
+Provide:
+
+- .env.example.
+- Database migration instructions.
+- Seed-data instructions.
+- Deployment instructions.
+- Backup instructions.
+- Recovery instructions.
+- Architecture documentation.
+
+Do not commit real credentials.
+
+Do not assume that adding a database connection automatically makes the application production-ready.
+
+Verify the deployed application after each deployment.
+
+---
+
+# 21. FINAL PRODUCT ACCEPTANCE CRITERIA
+
+KAIROS v1.0 should not be declared complete until the following criteria are satisfied.
+
+## Infrastructure
+
+- [ ] PostgreSQL integrated.
+- [ ] Persistent database storage.
+- [ ] Database migrations.
+- [ ] Secure authentication.
+- [ ] Role-based authorization.
+- [ ] Organization isolation.
+- [ ] Workspace isolation.
+- [ ] Safe seed/demo separation.
+
+## Intelligence
+
+- [ ] Document ingestion.
+- [ ] Evidence provenance.
+- [ ] Four-category classification.
+- [ ] Confidence rationale.
+- [ ] Contradiction detection.
+- [ ] Evidence freshness.
+- [ ] Evidence dependency mapping.
+- [ ] Seven-agent orchestration.
+- [ ] Agent disagreement.
+- [ ] Structured Council verdicts.
+- [ ] AI/fallback distinction.
+
+## Quantitative systems
+
+- [ ] Validated Monte Carlo calculations.
+- [ ] Configurable distributions.
+- [ ] Correlated variables where appropriate.
+- [ ] NPV and IRR validation.
+- [ ] Break-even validation.
+- [ ] Scenario comparison.
+- [ ] Sensitivity analysis.
+- [ ] Reproducibility.
+- [ ] Simulation persistence.
+- [ ] Static Decision Lab figures removed.
+
+## Decision governance
+
+- [ ] Complete decision lifecycle.
+- [ ] Decision versioning.
+- [ ] Connected modules.
+- [ ] Actual approval workflows.
+- [ ] Voting records.
+- [ ] Human ratification.
+- [ ] Decision-linked execution.
+- [ ] Historical accountability.
+
+## Organizational learning
+
+- [ ] Prediction tracking.
+- [ ] Actual metric entry.
+- [ ] Forecast comparison.
+- [ ] Error analysis.
+- [ ] Root-cause investigation.
+- [ ] Calibration.
+- [ ] Institutional lessons.
+- [ ] Decision Intelligence Scorecard.
+- [ ] Strategic Decision Comparison.
+- [ ] What-Changed Intelligence.
+
+## Enterprise reliability
+
+- [ ] Event-driven audit.
+- [ ] Tamper-evident audit mechanism.
+- [ ] Server-side validation.
+- [ ] Secure file handling.
+- [ ] API protection.
+- [ ] Structured logging.
+- [ ] Error monitoring.
+- [ ] Backups.
+- [ ] Recovery procedures.
+- [ ] Automated tests.
+
+## User experience
+
+- [ ] Original KAIROS identity preserved.
+- [ ] Onboarding.
+- [ ] Empty states.
+- [ ] Global search.
+- [ ] Dynamic notifications.
+- [ ] Consistent loading states.
+- [ ] Consistent error states.
+- [ ] Responsive design.
+- [ ] Accessibility improvements.
+- [ ] Executive reports.
+- [ ] PDF export.
+- [ ] JSON export.
+
+---
+
+# 22. IMPLEMENTATION EXECUTION PROTOCOL
+
+This section is mandatory.
+
+Do not attempt to implement the entire specification in one uncontrolled code-generation operation.
+
+Follow this process.
+
+## STEP 1 — REPOSITORY AUDIT
+
+Inspect the complete existing repository.
+
+Produce:
+
+- Existing architecture.
+- Module inventory.
+- API inventory.
+- Database readiness assessment.
+- Existing test coverage.
+- Deployment assessment.
+- Critical technical risks.
+- Implementation gaps.
+
+Identify the exact files that need modification.
+
+Do not modify code until the audit is complete.
+
+## STEP 2 — IMPLEMENTATION PLAN
+
+Create an ordered implementation plan.
+
+Identify:
+
+- Dependencies between tasks.
+- Files affected.
+- Database changes.
+- API changes.
+- Frontend changes.
+- Security implications.
+- Testing requirements.
+- Deployment requirements.
+
+Implement the most foundational changes first.
+
+## STEP 3 — PHASED IMPLEMENTATION
+
+Execute the six engineering phases:
+
+1. Infrastructure and persistence.
+2. Research and intelligence.
+3. Quantitative and financial systems.
+4. Decision lifecycle and governance.
+5. Security and operational reliability.
+6. Executive product experience and final polish.
+
+Complete prerequisite work before dependent functionality.
+
+Do not mark a phase complete merely because files or components have been generated.
+
+## STEP 4 — VERIFICATION AFTER EACH PHASE
+
+After every phase:
+
+- Run TypeScript checks.
+- Run linting.
+- Run unit tests.
+- Run integration tests.
+- Run applicable end-to-end tests.
+- Verify database migrations.
+- Test affected APIs.
+- Check existing functionality.
+- Fix regressions.
+
+Record actual test results.
+
+## STEP 5 — DOCUMENTATION
+
+Maintain:
+
+- README.md.
+- ARCHITECTURE.md.
+- DATABASE_SCHEMA.md.
+- API_DOCUMENTATION.md.
+- SECURITY.md.
+- DEPLOYMENT.md.
+- TESTING.md.
+- CHANGELOG.md.
+
+Document actual implementation rather than intended future functionality.
+
+## STEP 6 — FINAL AUDIT
+
+Perform a final product and technical audit.
+
+Classify every feature as:
+
+- Fully implemented and verified.
+- Implemented but partially verified.
+- Partially implemented.
+- Demonstration-only.
+- Not implemented.
+
+Do not hide outstanding limitations.
+
+Provide the remaining production-readiness gaps.
+
+---
+
+# 23. EXPECTED FINAL DELIVERABLE
+
+At the end of the project, provide:
+
+1. A fully updated KAIROS codebase.
+2. Persistent PostgreSQL architecture.
+3. Secure authentication and workspace isolation.
+4. All ten strengthened navigation environments.
+5. Connected decision lifecycle.
+6. Evidence-grounded AI intelligence.
+7. Seven-agent deliberation.
+8. Validated quantitative simulation.
+9. Connected dependency modelling.
+10. Real board governance.
+11. Execution accountability.
+12. Reality monitoring and institutional memory.
+13. Event-driven audit system.
+14. Executive reporting.
+15. Automated tests.
+16. Updated documentation.
+17. Render deployment configuration.
+18. Final technical audit.
+19. Remaining limitations.
+20. A clear KAIROS v1.0 release summary.
+
+---
+
+# 24. THE STANDARD FOR KAIROS
+
+The finished product must satisfy the following principle:
+
+An executive should be able to open KAIROS, define a consequential business decision, assemble supporting evidence, identify uncertainty, inspect interconnected dependencies, challenge the proposal through independent analytical agents, simulate financial outcomes, obtain formal human authorization, execute the approved strategy, monitor actual performance, and preserve the lessons for future decisions.
+
+Every stage must be connected.
+
+Every important claim must have traceable support.
+
+Every financial result must have a defensible calculation.
+
+Every approval must have an accountable human record.
+
+Every important change must be recorded.
+
+Every prediction must eventually be comparable with reality.
+
+**KAIROS must never confuse confidence with correctness, simulation with certainty, or AI recommendations with human authorization.**
+
+The objective is not to create the application with the most features.
+
+The objective is to create a trustworthy decision-intelligence system.
+
+## FINAL DIRECTIVE
+
+Start by auditing the existing KAIROS repository.
+
+Preserve its identity, architecture, and working capabilities.
+
+Build upon the existing product rather than replacing it.
+
+Prioritize persistent infrastructure, mathematical correctness, evidence integrity, security, and end-to-end integration.
+
+Do not fabricate functionality.
+
+Do not claim unverified completion.
+
+Do not sacrifice reliability for visual impressiveness.
+
+**Build KAIROS v1.0: From an impressive working MVP into a coherent, reliable, evidence-grounded Strategic Decision Intelligence Operating System.**

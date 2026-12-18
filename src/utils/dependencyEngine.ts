@@ -1,32 +1,21 @@
 /**
- * KAIROS// Decision Dependency Engine
- * Deterministic dependency graph propagation and impact cascade calculation
+ * KAIROS v1.0 // Decision Dependency Engine
+ * Deterministic dependency graph propagation, cycle detection, delta comparison,
+ * and Simulation Chamber scenario bridge.
  */
 
-import { DependencyVariable } from '../types/kairos';
-
-export interface DependencyImpactAlert {
-  variableId: string;
-  variableName: string;
-  previousValue: number;
-  newValue: number;
-  percentChange: number;
-  level: 'stable' | 'warning' | 'critical';
-  affectedDownstreamCount: number;
-  invalidatedAssumptions: string[];
-  recommendationThreatLevel: 'low' | 'moderate' | 'high' | 'severe';
-  impactSummary: string;
-  propagationPath: string[];
-}
+import {
+  CircularDependencyReport,
+  DependencyImpactAlert,
+  DependencyVariable,
+  SimulationParameters,
+} from '../types/kairos';
 
 export interface DependencyGraphState {
   variables: Record<string, DependencyVariable>;
   impactLog: DependencyImpactAlert[];
 }
 
-/**
- * Standard default dependency network for strategic decisions
- */
 export function getDefaultDependencyNetwork(): Record<string, DependencyVariable> {
   return {
     cac: {
@@ -193,101 +182,204 @@ export function getDefaultDependencyNetwork(): Record<string, DependencyVariable
 }
 
 /**
- * Deterministically recalculates all downstream nodes in topological order
- * when an upstream variable value is modified
+ * Validates graph integrity: detects circular dependencies, invalid edges, and disconnected nodes.
  */
-export function propagateVariableChange(
+export function detectCircularDependencies(
+  network: Record<string, DependencyVariable>
+): CircularDependencyReport {
+  const nodeIds = Object.keys(network);
+  const invalidReferences: { nodeId: string; missingRef: string }[] = [];
+  const disconnectedNodes: string[] = [];
+  const cycles: string[][] = [];
+
+  const color = new Map<string, 'white' | 'gray' | 'black'>();
+  nodeIds.forEach((id) => color.set(id, 'white'));
+
+  for (const id of nodeIds) {
+    const node = network[id];
+    const hasOut = node.downstreamIds.length > 0;
+    const hasIn = node.upstreamIds.length > 0;
+    if (!hasOut && !hasIn) {
+      disconnectedNodes.push(id);
+    }
+    for (const ref of [...node.downstreamIds, ...node.upstreamIds]) {
+      if (!network[ref]) {
+        invalidReferences.push({ nodeId: id, missingRef: ref });
+      }
+    }
+  }
+
+  function dfs(currentId: string, stack: string[]) {
+    color.set(currentId, 'gray');
+    stack.push(currentId);
+
+    const node = network[currentId];
+    if (node) {
+      for (const nextId of node.downstreamIds) {
+        if (!network[nextId]) continue;
+        const nextColor = color.get(nextId);
+        if (nextColor === 'gray') {
+          const cycleStart = stack.indexOf(nextId);
+          cycles.push([...stack.slice(cycleStart), nextId]);
+        } else if (nextColor === 'white') {
+          dfs(nextId, stack);
+        }
+      }
+    }
+
+    stack.pop();
+    color.set(currentId, 'black');
+  }
+
+  for (const id of nodeIds) {
+    if (color.get(id) === 'white') {
+      dfs(id, []);
+    }
+  }
+
+  return {
+    hasCycles: cycles.length > 0,
+    cycles,
+    disconnectedNodes,
+    invalidReferences,
+  };
+}
+
+/**
+ * Deterministically recalculates all downstream nodes in topological order
+ * when one or multiple upstream variables are modified simultaneously.
+ */
+export function propagateMultiVariableChanges(
   network: Record<string, DependencyVariable>,
-  changedVarId: string,
-  newValue: number
+  changes: Record<string, number>
 ): {
   updatedNetwork: Record<string, DependencyVariable>;
   alert: DependencyImpactAlert;
 } {
-  const current = network[changedVarId];
-  if (!current) {
-    throw new Error(`Variable ${changedVarId} not found in dependency network`);
+  const changeEntries = Object.entries(changes);
+  if (changeEntries.length === 0) {
+    throw new Error('At least one variable change is required for propagation');
+  }
+  for (const [varId] of changeEntries) {
+    if (!network[varId]) {
+      throw new Error(`Variable ${varId} not found in dependency network`);
+    }
+  }
+
+  const cycleCheck = detectCircularDependencies(network);
+  if (cycleCheck.hasCycles) {
+    throw new Error(
+      `Circular dependency detected (${cycleCheck.cycles[0].join(' -> ')}). Resolve cycle before propagation.`
+    );
+  }
+  if (cycleCheck.invalidReferences.length > 0) {
+    const first = cycleCheck.invalidReferences[0];
+    throw new Error(
+      `Invalid dependency reference on "${first.nodeId}": missing target "${first.missingRef}".`
+    );
   }
 
   const updatedNetwork: Record<string, DependencyVariable> = JSON.parse(JSON.stringify(network));
-  const previousValue = current.currentValue;
-  const pctChange = previousValue !== 0 ? ((newValue - previousValue) / previousValue) * 100 : 0;
+  const originalValues: Record<string, number> = {};
+  for (const id of Object.keys(network)) {
+    originalValues[id] = network[id].currentValue;
+  }
 
-  // Update root modified variable
-  updatedNetwork[changedVarId].currentValue = newValue;
+  // Apply all explicit root/parameter shocks first
+  for (const [varId, newVal] of changeEntries) {
+    const node = updatedNetwork[varId];
+    node.currentValue = Math.max(node.min, Math.min(node.max, newVal));
+    if (varId === 'cac') {
+      node.status = node.currentValue > 2000 ? 'critical' : node.currentValue > 1500 ? 'warning' : 'optimal';
+    }
+  }
 
-  // Topological recomputation
   const visited = new Set<string>();
-  const propagationPath: string[] = [current.name];
+  const propagationPath: string[] = changeEntries.map(([id]) => updatedNetwork[id].name);
+  const getEdgeWeight = (fromId: string, toId: string): number =>
+    updatedNetwork[fromId]?.edgeWeights?.[toId] ?? 1.0;
 
   function recalculateNode(nodeId: string) {
     if (visited.has(nodeId)) return;
-    visited.add(nodeId);
-
     const node = updatedNetwork[nodeId];
     if (!node) return;
+    visited.add(nodeId);
 
-    if (nodeId === 'marketing_exp') {
-      const cacVal = updatedNetwork.cac.currentValue;
-      const crVal = Math.max(0.1, updatedNetwork.conversion_rate.currentValue);
-      // Normalized formula: baseline $450k scaled by CAC and conversion efficiency
-      const targetVolume = 375; // enterprise leads
-      const calculatedSpend = Math.round((targetVolume * cacVal) / (crVal / 3.8));
-      node.currentValue = calculatedSpend;
-      propagationPath.push(node.name);
-    } else if (nodeId === 'operating_expenses') {
-      const mktVal = updatedNetwork.marketing_exp.currentValue;
-      const headBurn = updatedNetwork.hiring_burn.currentValue;
-      const ga = 50000;
-      node.currentValue = Math.round(mktVal / 3 + headBurn + ga);
-      propagationPath.push(node.name);
-    } else if (nodeId === 'revenue_run_rate') {
-      const crVal = updatedNetwork.conversion_rate.currentValue;
-      // Revenue scales with pipeline conversion rate
-      const baseRev = 560000;
-      node.currentValue = Math.round(baseRev * (crVal / 3.8));
-      propagationPath.push(node.name);
-    } else if (nodeId === 'monthly_net_cashflow') {
-      const rev = updatedNetwork.revenue_run_rate.currentValue;
-      const opex = updatedNetwork.operating_expenses.currentValue;
-      node.currentValue = Math.round(rev - opex);
-      propagationPath.push(node.name);
-    } else if (nodeId === 'capital_runway_months') {
-      const netCash = updatedNetwork.monthly_net_cashflow.currentValue;
-      const totalCashReserve = 3500000;
-      if (netCash >= 0) {
-        node.currentValue = 36; // Profitable/Cash generative
-      } else {
-        node.currentValue = Math.max(1, Math.round(totalCashReserve / Math.abs(netCash)));
+    // Respect explicit override if this node itself was directly shocked
+    if (changes[nodeId] === undefined) {
+      if (nodeId === 'marketing_exp') {
+        const cacVal = updatedNetwork.cac.currentValue;
+        const crVal = Math.max(0.1, updatedNetwork.conversion_rate.currentValue);
+        const cacW = getEdgeWeight('cac', 'marketing_exp');
+        const crW = getEdgeWeight('conversion_rate', 'marketing_exp');
+        const effectiveCac =
+          updatedNetwork.cac.defaultValue + (cacVal - updatedNetwork.cac.defaultValue) * cacW;
+        const effectiveCr = Math.max(
+          0.1,
+          updatedNetwork.conversion_rate.defaultValue + (crVal - updatedNetwork.conversion_rate.defaultValue) * crW
+        );
+        const targetVolume = 375;
+        node.currentValue = Math.round((targetVolume * effectiveCac) / (effectiveCr / 3.8));
+        propagationPath.push(node.name);
+      } else if (nodeId === 'operating_expenses') {
+        const mktVal = updatedNetwork.marketing_exp.currentValue;
+        const headBurn = updatedNetwork.hiring_burn.currentValue;
+        const mktW = getEdgeWeight('marketing_exp', 'operating_expenses');
+        const headW = getEdgeWeight('hiring_burn', 'operating_expenses');
+        const effectiveMkt =
+          updatedNetwork.marketing_exp.defaultValue + (mktVal - updatedNetwork.marketing_exp.defaultValue) * mktW;
+        const effectiveHead =
+          updatedNetwork.hiring_burn.defaultValue + (headBurn - updatedNetwork.hiring_burn.defaultValue) * headW;
+        const ga = 50000;
+        node.currentValue = Math.round(effectiveMkt / 3 + effectiveHead + ga);
+        propagationPath.push(node.name);
+      } else if (nodeId === 'revenue_run_rate') {
+        const crVal = updatedNetwork.conversion_rate.currentValue;
+        const crW = getEdgeWeight('conversion_rate', 'revenue_run_rate');
+        const effectiveCr = Math.max(
+          0.1,
+          updatedNetwork.conversion_rate.defaultValue + (crVal - updatedNetwork.conversion_rate.defaultValue) * crW
+        );
+        const baseRev = 560000;
+        node.currentValue = Math.round(baseRev * (effectiveCr / 3.8));
+        propagationPath.push(node.name);
+      } else if (nodeId === 'monthly_net_cashflow') {
+        const rev = updatedNetwork.revenue_run_rate.currentValue;
+        const opex = updatedNetwork.operating_expenses.currentValue;
+        node.currentValue = Math.round(rev - opex);
+        propagationPath.push(node.name);
+      } else if (nodeId === 'capital_runway_months') {
+        const netCash = updatedNetwork.monthly_net_cashflow.currentValue;
+        const totalCashReserve = 3500000;
+        if (netCash >= 0) {
+          node.currentValue = 36;
+        } else {
+          node.currentValue = Math.max(1, Math.round(totalCashReserve / Math.abs(netCash)));
+        }
+        propagationPath.push(node.name);
+      } else if (nodeId === 'profitability_margin') {
+        const netCash = updatedNetwork.monthly_net_cashflow.currentValue;
+        const rev = Math.max(10000, updatedNetwork.revenue_run_rate.currentValue);
+        node.currentValue = Math.round((netCash / rev) * 1000) / 10;
+        propagationPath.push(node.name);
+      } else if (nodeId === 'expansion_feasibility') {
+        const margin = updatedNetwork.profitability_margin.currentValue;
+        const runway = updatedNetwork.capital_runway_months.currentValue;
+        const cacVal = updatedNetwork.cac.currentValue;
+
+        let score = 50;
+        score += margin > 0 ? Math.min(25, margin) : Math.max(-35, margin);
+        if (runway >= 24) score += 20;
+        else if (runway >= 12) score += 5;
+        else score -= 30;
+        if (cacVal > 1800) score -= Math.min(25, Math.round((cacVal - 1800) / 40));
+        else if (cacVal < 1000) score += 10;
+
+        node.currentValue = Math.max(5, Math.min(99, Math.round(score)));
+        propagationPath.push(node.name);
       }
-      propagationPath.push(node.name);
-    } else if (nodeId === 'profitability_margin') {
-      const netCash = updatedNetwork.monthly_net_cashflow.currentValue;
-      const rev = Math.max(10000, updatedNetwork.revenue_run_rate.currentValue);
-      node.currentValue = Math.round((netCash / rev) * 1000) / 10;
-      propagationPath.push(node.name);
-    } else if (nodeId === 'expansion_feasibility') {
-      const margin = updatedNetwork.profitability_margin.currentValue;
-      const runway = updatedNetwork.capital_runway_months.currentValue;
-      const cacVal = updatedNetwork.cac.currentValue;
-
-      // Score 0 - 100
-      let score = 50;
-      // Margin impact: +20 if > 20%, -30 if < 0%
-      score += margin > 0 ? Math.min(25, margin) : Math.max(-35, margin);
-      // Runway impact: +20 if >= 24mo, -30 if < 10mo
-      if (runway >= 24) score += 20;
-      else if (runway >= 12) score += 5;
-      else score -= 30;
-      // CAC penalty if CAC > 1800
-      if (cacVal > 1800) score -= Math.min(25, Math.round((cacVal - 1800) / 40));
-      else if (cacVal < 1000) score += 10;
-
-      node.currentValue = Math.max(5, Math.min(99, Math.round(score)));
-      propagationPath.push(node.name);
     }
 
-    // Determine status of node
     if (nodeId === 'capital_runway_months') {
       node.status = node.currentValue < 9 ? 'critical' : node.currentValue < 14 ? 'warning' : 'optimal';
     } else if (nodeId === 'profitability_margin') {
@@ -298,17 +390,35 @@ export function propagateVariableChange(
       node.status = node.currentValue > 2000 ? 'critical' : node.currentValue > 1500 ? 'warning' : 'optimal';
     }
 
-    // Recurse to all downstream children
     for (const childId of node.downstreamIds) {
       recalculateNode(childId);
     }
   }
 
-  for (const childId of current.downstreamIds) {
-    recalculateNode(childId);
+  // Topological order pass for full network consistency
+  const topologicalOrder = [
+    'cac',
+    'conversion_rate',
+    'hiring_burn',
+    'marketing_exp',
+    'revenue_run_rate',
+    'operating_expenses',
+    'monthly_net_cashflow',
+    'capital_runway_months',
+    'profitability_margin',
+    'expansion_feasibility',
+  ];
+  for (const id of topologicalOrder) {
+    if (updatedNetwork[id]) {
+      recalculateNode(id);
+    }
   }
 
-  // Evaluate affected assumptions & alert severity
+  const [primaryId, primaryVal] = changeEntries[0];
+  const primaryNode = network[primaryId];
+  const previousValue = primaryNode.currentValue;
+  const pctChange = previousValue !== 0 ? ((primaryVal - previousValue) / previousValue) * 100 : 0;
+
   const invalidatedAssumptions: string[] = [];
   let alertLevel: 'stable' | 'warning' | 'critical' = 'stable';
   let threatLevel: 'low' | 'moderate' | 'high' | 'severe' = 'low';
@@ -317,7 +427,7 @@ export function propagateVariableChange(
   const runway = updatedNetwork.capital_runway_months.currentValue;
   const margin = updatedNetwork.profitability_margin.currentValue;
 
-  if (Math.abs(pctChange) > 15) {
+  if (Math.abs(pctChange) > 15 || changeEntries.length > 1) {
     alertLevel = 'warning';
     threatLevel = 'moderate';
   }
@@ -333,26 +443,103 @@ export function propagateVariableChange(
     invalidatedAssumptions.push('ASSUMPTION-04: Blended payback period <= 14 months');
   }
 
+  const nodeInspections = Object.values(updatedNetwork).map((node) => {
+    const orig = originalValues[node.id] ?? node.defaultValue;
+    const mod = node.currentValue;
+    const deltaPct = orig !== 0 ? Math.round(((mod - orig) / Math.abs(orig)) * 1000) / 10 : 0;
+    const upstreamNames = node.upstreamIds.map((uid) => updatedNetwork[uid]?.name || uid);
+    const downstreamNames = node.downstreamIds.map((did) => updatedNetwork[did]?.name || did);
+    return {
+      id: node.id,
+      name: node.name,
+      unit: node.unit,
+      originalValue: orig,
+      modifiedValue: mod,
+      deltaPct,
+      upstreamCause: upstreamNames.length > 0 ? upstreamNames.join(' + ') : 'Primary Input Shock',
+      propagationPath: [...upstreamNames, node.name],
+      formulaSummary: node.formulaSummary,
+      downstreamEffects: downstreamNames,
+      status: node.status,
+    };
+  });
+
+  const changedNodesCount = nodeInspections.filter((n) => n.originalValue !== n.modifiedValue).length;
+  const shockLabel =
+    changeEntries.length === 1
+      ? `A ${Math.round(pctChange)}% shift in ${primaryNode.name}`
+      : `A combined ${changeEntries.length}-variable shock (${changeEntries.map(([id]) => updatedNetwork[id].name).join(', ')})`;
+
   const impactSummary =
     threatLevel === 'severe'
-      ? `Critical dependency cascade: A ${Math.round(pctChange)}% shift in ${current.name} drops Expansion Feasibility to ${expScore}/100 and compresses runway to ${runway} months.`
+      ? `Critical dependency cascade: ${shockLabel} drops Expansion Feasibility to ${expScore}/100 and compresses runway to ${runway} months.`
       : threatLevel === 'high'
-      ? `Elevated risk: Shift in ${current.name} impacts operating margins (${margin}%) and increases capital sensitivity across ${visited.size} downstream metrics.`
-      : `Nominal sensitivity: Shift absorbed within modeled tolerance bands. Feasibility remains solid at ${expScore}/100.`;
+      ? `Elevated risk: ${shockLabel} impacts operating margins (${margin}%) across ${changedNodesCount} affected node(s).`
+      : `Nominal sensitivity: ${shockLabel} absorbed within modeled tolerance bands. Feasibility remains solid at ${expScore}/100.`;
 
   const alert: DependencyImpactAlert = {
-    variableId: changedVarId,
-    variableName: current.name,
+    variableId: primaryId,
+    variableName:
+      changeEntries.length === 1
+        ? primaryNode.name
+        : `${primaryNode.name} + ${changeEntries.length - 1} other(s)`,
     previousValue,
-    newValue,
+    newValue: primaryVal,
     percentChange: Math.round(pctChange * 10) / 10,
     level: alertLevel,
-    affectedDownstreamCount: visited.size,
+    affectedDownstreamCount: changedNodesCount,
     invalidatedAssumptions,
     recommendationThreatLevel: threatLevel,
     impactSummary,
-    propagationPath,
+    propagationPath: Array.from(new Set(propagationPath)),
+    appliedChanges: changes,
+    nodeInspections,
   };
 
   return { updatedNetwork, alert };
+}
+
+/**
+ * Deterministically recalculates all downstream nodes in topological order
+ * when an upstream variable value is modified.
+ */
+export function propagateVariableChange(
+  network: Record<string, DependencyVariable>,
+  changedVarId: string,
+  newValue: number
+): {
+  updatedNetwork: Record<string, DependencyVariable>;
+  alert: DependencyImpactAlert;
+} {
+  return propagateMultiVariableChanges(network, { [changedVarId]: newValue });
+}
+
+/**
+ * Bridge current dependency shock state directly into SimulationParameters
+ * for cross-module scenario testing.
+ */
+export function exportNetworkToScenarioBridge(
+  network: Record<string, DependencyVariable>,
+  baseParams: SimulationParameters
+): SimulationParameters {
+  const cac = network.cac?.currentValue ?? baseParams.cac;
+  const conversionRate = network.conversion_rate?.currentValue ?? baseParams.conversionRate;
+  const opexRatio = network.operating_expenses
+    ? network.operating_expenses.currentValue / Math.max(1, network.operating_expenses.defaultValue)
+    : 1;
+  const revRatio = network.revenue_run_rate
+    ? network.revenue_run_rate.currentValue / Math.max(1, network.revenue_run_rate.defaultValue)
+    : 1;
+  const hiringRatio = network.hiring_burn
+    ? network.hiring_burn.currentValue / Math.max(1, network.hiring_burn.defaultValue)
+    : 1;
+
+  return {
+    ...baseParams,
+    cac: Math.round(cac),
+    conversionRate: Math.round(conversionRate * 10) / 10,
+    opex: Math.round(baseParams.opex * opexRatio),
+    baseRevenue: Math.round(baseParams.baseRevenue * revRatio),
+    hiringCosts: Math.round(baseParams.hiringCosts * hiringRatio),
+  };
 }

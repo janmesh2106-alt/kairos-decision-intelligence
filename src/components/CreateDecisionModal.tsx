@@ -22,10 +22,10 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [title, setTitle] = useState<string>('');
   const [problemStatement, setProblemStatement] = useState<string>('');
-  const [organization, setOrganization] = useState<string>('Apex Synthetics Corp');
+  const [organization, setOrganization] = useState<string>('');
   const [industry, setIndustry] = useState<string>('Enterprise Technology');
-  const [geographicScope, setGeographicScope] = useState<string>('Global / North America');
-  const [decisionOwner, setDecisionOwner] = useState<string>('Sarah Jenkins (EVP)');
+  const [geographicScope, setGeographicScope] = useState<string>('Global');
+  const [decisionOwner, setDecisionOwner] = useState<string>('');
   const [strategicObjective, setStrategicObjective] = useState<string>('');
   const [capitalAllocation, setCapitalAllocation] = useState<number>(2500000);
   const [timeHorizonMonths, setTimeHorizonMonths] = useState<number>(24);
@@ -53,6 +53,11 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
 
     setTitle(tpl.name);
     setProblemStatement(tpl.description);
+    if (tpl.suggestedIndustry) setIndustry(tpl.suggestedIndustry);
+    if (tpl.suggestedGeography) setGeographicScope(tpl.suggestedGeography);
+    if (tpl.defaultObjectives[0]) {
+      setStrategicObjective(`${tpl.defaultObjectives[0].metric}: ${tpl.defaultObjectives[0].targetValue}`);
+    }
     setCapitalAllocation(tpl.defaultCapital);
     setTimeHorizonMonths(tpl.timeHorizonMonths);
     setRiskTolerance(tpl.riskTolerance);
@@ -118,13 +123,15 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
     setIsSubmitting(true);
     try {
       await onCreateDecision({
-        title,
-        problemStatement,
-        organization,
-        industry,
-        geographicScope,
-        decisionOwner,
-        strategicObjective,
+        title: title.trim(),
+        problemStatement: problemStatement.trim(),
+        organization: organization.trim() || 'Independent Organization',
+        industry: industry.trim() || 'Enterprise Strategy',
+        geographicScope: geographicScope.trim() || 'Global',
+        decisionOwner: decisionOwner.trim() || 'Executive Sponsor',
+        strategicObjective:
+          strategicObjective.trim() ||
+          (objectives[0] ? `${objectives[0].metric}: ${objectives[0].targetValue}` : title.trim()),
         capitalAllocation,
         budget: capitalAllocation,
         timeHorizonMonths,
@@ -136,8 +143,12 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
           'Zero violation of hard boundary constraints',
           'Satisfy Council Arbiter risk-adjusted hurdle rate',
         ],
-        tags: [industry, geographicScope],
+        tags: [industry.trim() || 'Strategy', geographicScope.trim() || 'Global'],
       });
+      setSelectedTemplateId('');
+      setTitle('');
+      setProblemStatement('');
+      setStrategicObjective('');
       onClose();
     } finally {
       setIsSubmitting(false);
@@ -173,7 +184,7 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
               <span>Accelerate with Strategic Decision Templates (10 Available)</span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {DECISION_TEMPLATES.slice(0, 5).map((tpl) => (
+              {DECISION_TEMPLATES.map((tpl) => (
                 <button
                   type="button"
                   key={tpl.id}
@@ -218,11 +229,12 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-mono uppercase text-[#777e80]">Organization / Business Unit</label>
+              <label className="text-xs font-mono uppercase text-[#777e80]">Organization / Company</label>
               <input
                 type="text"
                 value={organization}
                 onChange={(e) => setOrganization(e.target.value)}
+                placeholder="e.g. Acme Global Corp or Your Startup"
                 className="w-full bg-[#202326] border border-[#e7e2d9]/15 rounded px-3 py-1.5 text-xs text-[#e7e2d9] focus:outline-none focus:border-[#c0a477]"
               />
             </div>
@@ -231,8 +243,50 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
               <label className="text-xs font-mono uppercase text-[#777e80]">Industry & Domain</label>
               <input
                 type="text"
+                list="kairos-industry-options"
                 value={industry}
                 onChange={(e) => setIndustry(e.target.value)}
+                placeholder="e.g. Healthcare, Clean Energy, SaaS, Retail, FinTech..."
+                className="w-full bg-[#202326] border border-[#e7e2d9]/15 rounded px-3 py-1.5 text-xs text-[#e7e2d9] focus:outline-none focus:border-[#c0a477]"
+              />
+              <datalist id="kairos-industry-options">
+                <option value="Enterprise Software & Cloud SaaS" />
+                <option value="Healthcare & Clinical Biotech" />
+                <option value="Clean Energy & Grid Infrastructure" />
+                <option value="Financial Services & FinTech" />
+                <option value="Industrial Manufacturing & Supply Chain" />
+                <option value="Consumer Retail & E-Commerce" />
+                <option value="Aerospace, Defense & Robotics" />
+              </datalist>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-mono uppercase text-[#777e80]">Geographic Market / Region</label>
+              <input
+                type="text"
+                list="kairos-geo-options"
+                value={geographicScope}
+                onChange={(e) => setGeographicScope(e.target.value)}
+                placeholder="e.g. Global, North America, Europe (EMEA), LATAM..."
+                className="w-full bg-[#202326] border border-[#e7e2d9]/15 rounded px-3 py-1.5 text-xs text-[#e7e2d9] focus:outline-none focus:border-[#c0a477]"
+              />
+              <datalist id="kairos-geo-options">
+                <option value="Global Multi-Region" />
+                <option value="North America (US & Canada)" />
+                <option value="Europe (UK, Germany, EU)" />
+                <option value="Latin America (Brazil, Mexico)" />
+                <option value="Middle East & Africa (MENA)" />
+                <option value="Asia-Pacific" />
+              </datalist>
+            </div>
+
+            <div className="space-y-1.5">
+              <label className="text-xs font-mono uppercase text-[#777e80]">Strategic Objective / Target Goal</label>
+              <input
+                type="text"
+                value={strategicObjective}
+                onChange={(e) => setStrategicObjective(e.target.value)}
+                placeholder="e.g. Reach $10M ARR or 22% EBITDA margin within 24 months"
                 className="w-full bg-[#202326] border border-[#e7e2d9]/15 rounded px-3 py-1.5 text-xs text-[#e7e2d9] focus:outline-none focus:border-[#c0a477]"
               />
             </div>
@@ -281,6 +335,7 @@ export const CreateDecisionModal: React.FC<CreateDecisionModalProps> = ({
                 type="text"
                 value={decisionOwner}
                 onChange={(e) => setDecisionOwner(e.target.value)}
+                placeholder="e.g. Chief Strategy Officer / Founder"
                 className="w-full bg-[#202326] border border-[#e7e2d9]/15 rounded px-3 py-1.5 text-xs text-[#e7e2d9] focus:outline-none focus:border-[#c0a477]"
               />
             </div>

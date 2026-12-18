@@ -1,464 +1,653 @@
 /**
- * KAIROS// Client API & State Service
- * Seamless typed HTTP client with local caching fallback
+ * KAIROS v1.0 // Authenticated Client API Service
+ * Uses Firebase ID Tokens + Workspace Tenant Headers for PostgreSQL persistence,
+ * and falls back cleanly to isolated GET /api/demo/overview when unauthenticated.
  */
 
+import { auth, authFetch } from '../lib/firebase';
+import { runScenarioAnalysis } from '../utils/simulationEngine';
 import {
+  getDefaultDependencyNetwork,
+  propagateMultiVariableChanges,
+  propagateVariableChange,
+} from '../utils/dependencyEngine';
+import { evaluateDecisionScorecard } from '../utils/scorecard';
+import { computeWhatChangedAlerts, extractInstitutionalLessons, summarizeCalibration } from '../utils/epistemic';
+import type {
   ApprovalRecord,
+  AuditChainVerification,
+  AuditEventRecord,
+  CalibrationSummary,
+  CircularDependencyReport,
   CouncilRun,
   Decision,
+  DecisionVersionRecord,
   DependencyImpactAlert,
   DependencyVariable,
+  EvidenceContradiction,
+  EvidenceDependencyGraphSummary,
+  EvidenceDocumentRecord,
   EvidenceItem,
   ExecutionTask,
   GraphEntity,
   GraphRelationship,
+  InstitutionalLesson,
+  ModelConfigHistoryRecord,
+  NotificationItem,
   RealityMetricTracking,
+  SavedSimulationRun,
+  ScorecardResult,
   SimulationOutput,
   SimulationParameters,
+  SystemSettingsRecord,
+  WhatChangedAlert,
+  WorkspaceMemberRecord,
+  WorkspaceRole,
   WorkspaceState,
+  WorkspaceSummary,
 } from '../types/kairos';
-import {
-  DECISION_TEMPLATES,
-  INITIAL_APPROVALS,
-  INITIAL_COUNCIL_RUN,
-  INITIAL_DECISIONS,
-  INITIAL_EVIDENCE,
-  INITIAL_EXECUTION_TASKS,
-  INITIAL_GRAPH_ENTITIES,
-  INITIAL_GRAPH_RELATIONSHIPS,
-  INITIAL_REALITY_METRICS,
-  INITIAL_SIM_PARAMS,
-} from '../data/seedData';
-import { runScenarioAnalysis } from '../utils/simulationEngine';
-import { getDefaultDependencyNetwork, propagateVariableChange } from '../utils/dependencyEngine';
 
-const STORAGE_KEYS = {
-  DECISIONS: 'kairos_decisions_v1',
-  EVIDENCE: 'kairos_evidence_v1',
-  TASKS: 'kairos_tasks_v1',
-  REALITY: 'kairos_reality_v1',
-  APPROVALS: 'kairos_approvals_v1',
-};
+let activeWorkspaceId: number | null = null;
 
-function getLocal<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    return raw ? JSON.parse(raw) : fallback;
-  } catch {
-    return fallback;
+export function setActiveWorkspaceId(id: number | null) {
+  activeWorkspaceId = id;
+  if (id !== null) {
+    try {
+      localStorage.setItem('kairos_active_workspace_id', String(id));
+    } catch {}
   }
 }
 
-function setLocal<T>(key: string, data: T) {
+export function getSavedWorkspaceId(): number | null {
+  if (activeWorkspaceId !== null) return activeWorkspaceId;
   try {
-    localStorage.setItem(key, JSON.stringify(data));
-  } catch (e) {
-    console.warn('LocalStorage write error:', e);
+    const raw = localStorage.getItem('kairos_active_workspace_id');
+    return raw ? Number(raw) : null;
+  } catch {
+    return null;
   }
+}
+
+export function isUserSignedIn(): boolean {
+  return Boolean(auth.currentUser);
+}
+
+export class ApiRequestError extends Error {
+  status: number;
+  data: unknown;
+
+  constructor(message: string, status: number, data: unknown) {
+    super(message);
+    this.name = 'ApiRequestError';
+    this.status = status;
+    this.data = data;
+  }
+}
+
+async function apiRequest<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers = new Headers(init.headers);
+  const wsId = getSavedWorkspaceId();
+  if (wsId !== null && !Number.isNaN(wsId)) {
+    headers.set('x-workspace-id', String(wsId));
+  }
+
+  const res = await authFetch(path, { ...init, headers });
+  const text = await res.text();
+  let json: unknown = null;
+  try {
+    json = text ? JSON.parse(text) : null;
+  } catch {
+    json = null;
+  }
+
+  if (!res.ok) {
+    const errMsg =
+      (json && typeof json === 'object' && 'error' in json && typeof (json as { error: unknown }).error === 'string'
+        ? (json as { error: string }).error
+        : null) || `Request failed (${res.status})`;
+    throw new ApiRequestError(errMsg, res.status, json);
+  }
+  return json as T;
+}
+
+export interface DemoOverviewPayload {
+  isDemoMode: true;
+  decisions: Decision[];
+  evidence: EvidenceItem[];
+  evidenceDocuments?: EvidenceDocumentRecord[];
+  contradictions: EvidenceContradiction[];
+  graphEntities: GraphEntity[];
+  graphRelationships: GraphRelationship[];
+  councilRun: CouncilRun;
+  councilRunsByDecision?: Record<string, CouncilRun>;
+  simulationRuns: SavedSimulationRun[];
+  dependencyNetwork: Record<string, DependencyVariable>;
+  tasks: ExecutionTask[];
+  realityMetrics: RealityMetricTracking[];
+  approvals: ApprovalRecord[];
+  notifications: NotificationItem[];
+  scorecard: ScorecardResult;
+  whatChanged: WhatChangedAlert[];
+  calibration: CalibrationSummary;
+  institutionalLessons?: InstitutionalLesson[];
 }
 
 export const KairosAPI = {
-  async getWorkspace(): Promise<WorkspaceState> {
-    try {
-      const res = await fetch('/api/workspace');
-      if (res.ok) return await res.json();
-    } catch (e) {
-      // fallback
-    }
-    return {
-      currentWorkspace: 'Apex Executive Suite',
-      workspaces: ['Apex Executive Suite', 'Global Strategy Group', 'Venture Syndicate VII', 'Operations Core'],
-      currentUser: {
-        name: 'Sarah Jenkins',
-        email: 's.jenkins@apex-global.com',
-        role: 'Executive Vice President',
-        accessTier: 'Tier-1 Security Cleared',
-      },
-      systemStatus: 'nominal',
-    };
+  async getHealth(): Promise<{
+    status: string;
+    service: string;
+    timestamp: string;
+    dbHealthy: boolean;
+    aiEngineActive: boolean;
+  }> {
+    const res = await fetch('/api/health');
+    const json = await res.json().catch(() => null);
+    if (!json) throw new Error('Health endpoint unavailable.');
+    return json;
   },
 
-  async getTemplates() {
-    try {
-      const res = await fetch('/api/templates');
-      if (res.ok) return await res.json();
-    } catch {}
-    return DECISION_TEMPLATES;
+  async getDemoOverview(): Promise<DemoOverviewPayload> {
+    const res = await fetch('/api/demo/overview');
+    if (!res.ok) {
+      throw new Error('Failed to load KAIROS Demo Sandbox.');
+    }
+    return (await res.json()) as DemoOverviewPayload;
+  },
+
+  async executeDemoCouncil(payload: {
+    decision: Decision;
+    evidence: EvidenceItem[];
+    contradictions: EvidenceContradiction[];
+    latestSimulation?: SavedSimulationRun | null;
+    modelName?: string;
+  }): Promise<CouncilRun & { warning?: string }> {
+    const res = await fetch('/api/demo/council', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json().catch(() => null);
+    if (!res.ok) {
+      throw new ApiRequestError(
+        (json && typeof json === 'object' && 'error' in json && typeof (json as { error: unknown }).error === 'string'
+          ? (json as { error: string }).error
+          : null) || `Demo council execution failed (${res.status})`,
+        res.status,
+        json
+      );
+    }
+    return json as CouncilRun & { warning?: string };
+  },
+
+  async getWorkspace(): Promise<WorkspaceState & { settings?: SystemSettingsRecord; permissions?: string[] }> {
+    return apiRequest('/api/workspace');
+  },
+
+  async logoutSession(): Promise<{ success: boolean; revoked: boolean }> {
+    return apiRequest('/api/auth/logout', { method: 'POST' });
+  },
+
+  async createWorkspace(name: string, description = ''): Promise<WorkspaceSummary> {
+    return apiRequest('/api/workspaces', {
+      method: 'POST',
+      body: JSON.stringify({ name, description }),
+    });
+  },
+
+  async getWorkspaceMembers(): Promise<WorkspaceMemberRecord[]> {
+    return apiRequest('/api/workspaces/members');
+  },
+
+  async inviteMember(email: string, role: WorkspaceRole): Promise<WorkspaceMemberRecord> {
+    return apiRequest('/api/workspaces/members', {
+      method: 'POST',
+      body: JSON.stringify({ email, role }),
+    });
+  },
+
+  async updateMemberRole(membershipId: number, role: WorkspaceRole): Promise<WorkspaceMemberRecord> {
+    return apiRequest(`/api/workspaces/members/${membershipId}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ role }),
+    });
   },
 
   async getDecisions(): Promise<Decision[]> {
-    try {
-      const res = await fetch('/api/decisions');
-      if (res.ok) {
-        const data = await res.json();
-        setLocal(STORAGE_KEYS.DECISIONS, data);
-        return data;
-      }
-    } catch {}
-    return getLocal(STORAGE_KEYS.DECISIONS, INITIAL_DECISIONS);
+    return apiRequest('/api/decisions');
   },
 
   async createDecision(decision: Partial<Decision>): Promise<Decision> {
-    try {
-      const res = await fetch('/api/decisions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(decision),
-      });
-      if (res.ok) {
-        const created = await res.json();
-        const current = getLocal(STORAGE_KEYS.DECISIONS, INITIAL_DECISIONS);
-        setLocal(STORAGE_KEYS.DECISIONS, [created, ...current]);
-        return created;
-      }
-    } catch {}
-
-    const newDec: Decision = {
-      id: `dec-${Date.now()}`,
-      code: `DEC-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`,
-      title: decision.title || 'Untitled Decision',
-      problemStatement: decision.problemStatement || '',
-      organization: decision.organization || 'Apex Global Corp',
-      industry: decision.industry || 'Enterprise',
-      geographicScope: decision.geographicScope || 'Global',
-      decisionOwner: decision.decisionOwner || 'Sarah Jenkins',
-      strategicObjective: decision.strategicObjective || '',
-      capitalAllocation: decision.capitalAllocation || 1500000,
-      budget: decision.budget || 1500000,
-      timeHorizonMonths: decision.timeHorizonMonths || 24,
-      riskTolerance: decision.riskTolerance || 'calculated',
-      constraints: decision.constraints || [],
-      objectives: decision.objectives || [],
-      successCriteria: decision.successCriteria || [],
-      status: 'draft',
-      version: 1,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      tags: decision.tags || ['Strategy'],
-    };
-
-    const current = getLocal(STORAGE_KEYS.DECISIONS, INITIAL_DECISIONS);
-    setLocal(STORAGE_KEYS.DECISIONS, [newDec, ...current]);
-    return newDec;
+    return apiRequest('/api/decisions', {
+      method: 'POST',
+      body: JSON.stringify(decision),
+    });
   },
 
-  async updateDecision(id: string, updates: Partial<Decision>): Promise<Decision> {
-    try {
-      const res = await fetch(`/api/decisions/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
-
-    const current = getLocal(STORAGE_KEYS.DECISIONS, INITIAL_DECISIONS);
-    const updated = current.map((d: Decision) => (d.id === id ? { ...d, ...updates, updatedAt: new Date().toISOString() } : d));
-    setLocal(STORAGE_KEYS.DECISIONS, updated);
-    return updated.find((d: Decision) => d.id === id)!;
+  async updateDecision(
+    id: string,
+    updates: Partial<Decision> & { changeSummary?: string; confirmMaterialEdit?: boolean }
+  ): Promise<Decision & { supersededPriorApprovals?: boolean; impactedAreas?: string[] }> {
+    return apiRequest(`/api/decisions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    });
   },
 
   async deleteDecision(id: string): Promise<boolean> {
-    try {
-      await fetch(`/api/decisions/${id}`, { method: 'DELETE' });
-    } catch {}
-    const current = getLocal(STORAGE_KEYS.DECISIONS, INITIAL_DECISIONS);
-    setLocal(STORAGE_KEYS.DECISIONS, current.filter((d: Decision) => d.id !== id));
+    await apiRequest(`/api/decisions/${id}`, { method: 'DELETE' });
     return true;
   },
 
+  async getDecisionVersions(decisionId: string): Promise<
+    (DecisionVersionRecord & {
+      impactedArtifacts?: { type: string; id: string; title: string; reason: string }[];
+      reSimulationRecommended?: boolean;
+    })[]
+  > {
+    return apiRequest(`/api/decisions/${decisionId}/versions`);
+  },
+
+  async getDecisionScorecard(decisionId: string): Promise<ScorecardResult> {
+    return apiRequest(`/api/decisions/${decisionId}/scorecard`);
+  },
+
+  async getWhatChanged(decisionId: string): Promise<WhatChangedAlert[]> {
+    return apiRequest(`/api/decisions/${decisionId}/what-changed`);
+  },
+
+  async compareDecisions(decisionIds: string[]): Promise<
+    {
+      decision: Decision;
+      scorecard: ScorecardResult;
+      latestSimulation: SavedSimulationRun | null;
+      expectedNPV?: number | null;
+      p10NPV?: number | null;
+      p50NPV?: number | null;
+      p90NPV?: number | null;
+      probabilityOfProfitability?: number | null;
+      expectedIRR?: number | null;
+      breakEvenMonth?: number | null;
+      councilVerdict: string;
+      consensusScore: number;
+      evidenceCount: number;
+      openContradictions: number;
+      hardConstraintsCount?: number;
+      openBlockersCount?: number;
+      distinguishingAssumptions?: string[];
+      tradeOffAssessment?: string;
+    }[]
+  > {
+    return apiRequest('/api/decisions/compare', {
+      method: 'POST',
+      body: JSON.stringify({ decisionIds }),
+    });
+  },
+
   async getEvidence(decisionId?: string): Promise<EvidenceItem[]> {
-    try {
-      const url = decisionId ? `/api/evidence?decisionId=${decisionId}` : '/api/evidence';
-      const res = await fetch(url);
-      if (res.ok) {
-        const data = await res.json();
-        setLocal(STORAGE_KEYS.EVIDENCE, data);
-        return data;
-      }
-    } catch {}
-    const stored = getLocal(STORAGE_KEYS.EVIDENCE, INITIAL_EVIDENCE);
-    return decisionId ? stored.filter((e: EvidenceItem) => e.associatedDecisionId === decisionId) : stored;
+    const q = decisionId ? `?decisionId=${encodeURIComponent(decisionId)}` : '';
+    return apiRequest(`/api/evidence${q}`);
   },
 
-  async createEvidence(item: Partial<EvidenceItem>): Promise<EvidenceItem> {
-    try {
-      const res = await fetch('/api/evidence', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(item),
-      });
-      if (res.ok) {
-        const created = await res.json();
-        const cur = getLocal(STORAGE_KEYS.EVIDENCE, INITIAL_EVIDENCE);
-        setLocal(STORAGE_KEYS.EVIDENCE, [created, ...cur]);
-        return created;
-      }
-    } catch {}
-
-    const newItem: EvidenceItem = {
-      id: `evi-${Date.now()}`,
-      title: item.title || 'Direct Intelligence Note',
-      epistemicType: item.epistemicType || 'FACT',
-      sourceType: item.sourceType || 'market_research',
-      sourceDocument: item.sourceDocument || 'Internal Brief',
-      publicationDate: new Date().toISOString().split('T')[0],
-      retrievalDate: new Date().toISOString().split('T')[0],
-      extractedClaim: item.extractedClaim || '',
-      supportingPassage: item.supportingPassage || '',
-      verificationStatus: item.verificationStatus || 'verified',
-      confidenceScore: item.confidenceScore || 85,
-      reliabilityExplanation: item.reliabilityExplanation || 'Direct user input',
-      associatedDecisionId: item.associatedDecisionId || '',
-      relatedEntityIds: [],
-    };
-    const cur = getLocal(STORAGE_KEYS.EVIDENCE, INITIAL_EVIDENCE);
-    setLocal(STORAGE_KEYS.EVIDENCE, [newItem, ...cur]);
-    return newItem;
+  async getEvidenceDocuments(): Promise<EvidenceDocumentRecord[]> {
+    return apiRequest('/api/evidence/documents');
   },
 
-  async extractEvidenceFromText(rawText: string, documentName: string, decisionId: string): Promise<EvidenceItem[]> {
-    try {
-      const res = await fetch('/api/evidence/extract', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rawText, documentName, decisionId }),
-      });
-      if (res.ok) {
-        const json = await res.json();
-        return json.extracted;
-      }
-    } catch {}
+  async getEvidenceDocumentById(documentId: string): Promise<EvidenceDocumentRecord> {
+    return apiRequest(`/api/evidence/documents/${encodeURIComponent(documentId)}`);
+  },
 
-    // Fallback deterministic extraction
-    const mock: EvidenceItem = {
-      id: `evi-ext-${Date.now()}`,
-      title: `Extracted Claim from ${documentName || 'Document'}`,
-      epistemicType: 'FACT',
-      sourceType: 'financial_report',
-      sourceDocument: documentName || 'Document Excerpt',
-      publicationDate: new Date().toISOString().split('T')[0],
-      retrievalDate: new Date().toISOString().split('T')[0],
-      extractedClaim: rawText.slice(0, 160) + '...',
-      supportingPassage: rawText.slice(0, 300),
-      verificationStatus: 'verified',
-      confidenceScore: 90,
-      reliabilityExplanation: 'Extracted via semantic pattern recognizer',
-      associatedDecisionId: decisionId,
-      relatedEntityIds: [],
-    };
-    return [mock];
+  async deleteEvidenceDocument(documentId: string): Promise<{ deleted: boolean; id: string }> {
+    return apiRequest(`/api/evidence/documents/${encodeURIComponent(documentId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  async getEvidenceDependencies(decisionId?: string): Promise<EvidenceDependencyGraphSummary> {
+    const q = decisionId ? `?decisionId=${encodeURIComponent(decisionId)}` : '';
+    return apiRequest(`/api/evidence/dependencies${q}`);
+  },
+
+  async createEvidence(item: Partial<EvidenceItem>): Promise<{ item: EvidenceItem; newContradictions: EvidenceContradiction[] }> {
+    return apiRequest('/api/evidence', {
+      method: 'POST',
+      body: JSON.stringify(item),
+    });
+  },
+
+  async verifyEvidence(evidenceId: string, verificationStatus: EvidenceItem['verificationStatus']): Promise<EvidenceItem> {
+    return apiRequest(`/api/evidence/${evidenceId}/verify`, {
+      method: 'PATCH',
+      body: JSON.stringify({ verificationStatus }),
+    });
+  },
+
+  async updateEvidenceDependencies(
+    evidenceId: string,
+    dependsOnEvidenceIds: string[]
+  ): Promise<{ item: EvidenceItem; dependencies: EvidenceDependencyGraphSummary }> {
+    return apiRequest(`/api/evidence/${evidenceId}/dependencies`, {
+      method: 'PATCH',
+      body: JSON.stringify({ dependsOnEvidenceIds }),
+    });
+  },
+
+  async uploadEvidenceDocument(file: File, decisionId: string): Promise<{
+    document: EvidenceDocumentRecord;
+    extracted: EvidenceItem[];
+    sourceMode?: string;
+    modelUsed?: string;
+    promptVersion?: string;
+    tokenUsage?: number;
+    estimatedCostUsd?: number;
+    warning?: string;
+  }> {
+    await auth.authStateReady();
+    const user = auth.currentUser;
+    if (!user) throw new Error('Sign in with Google to upload and persist research documents.');
+    const token = await user.getIdToken();
+
+    const form = new FormData();
+    form.append('file', file);
+    if (decisionId) form.append('decisionId', decisionId);
+    form.append('autoExtract', 'true');
+
+    const headers = new Headers();
+    headers.set('Authorization', `Bearer ${token}`);
+    const wsId = getSavedWorkspaceId();
+    if (wsId !== null) headers.set('x-workspace-id', String(wsId));
+
+    const res = await fetch('/api/evidence/upload', {
+      method: 'POST',
+      headers,
+      body: form,
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json?.error || 'Document upload failed.');
+    return json;
+  },
+
+  async extractEvidenceFromText(
+    rawText: string,
+    documentName: string,
+    decisionId: string
+  ): Promise<{
+    extracted: EvidenceItem[];
+    newContradictions: EvidenceContradiction[];
+    sourceMode: string;
+    modelUsed: string;
+    promptVersion?: string;
+    promptTokens?: number;
+    outputTokens?: number;
+    tokenUsage?: number;
+    estimatedCostUsd?: number;
+    warning?: string;
+  }> {
+    return apiRequest('/api/evidence/extract', {
+      method: 'POST',
+      body: JSON.stringify({ rawText, documentName, decisionId }),
+    });
+  },
+
+  async getContradictions(decisionId?: string): Promise<EvidenceContradiction[]> {
+    const q = decisionId ? `?decisionId=${encodeURIComponent(decisionId)}` : '';
+    return apiRequest(`/api/contradictions${q}`);
+  },
+
+  async scanContradictions(decisionId: string): Promise<{ newlyDetected: number; contradictions: EvidenceContradiction[] }> {
+    return apiRequest('/api/contradictions/scan', {
+      method: 'POST',
+      body: JSON.stringify({ decisionId }),
+    });
+  },
+
+  async resolveContradiction(
+    contradictionId: string,
+    resolutionStatus: EvidenceContradiction['resolutionStatus'],
+    resolutionNote: string
+  ): Promise<EvidenceContradiction> {
+    return apiRequest(`/api/contradictions/${contradictionId}/resolve`, {
+      method: 'PATCH',
+      body: JSON.stringify({ resolutionStatus, resolutionNote }),
+    });
   },
 
   async getGraph(): Promise<{ entities: GraphEntity[]; relationships: GraphRelationship[] }> {
-    try {
-      const res = await fetch('/api/graph');
-      if (res.ok) return await res.json();
-    } catch {}
-    return {
-      entities: INITIAL_GRAPH_ENTITIES,
-      relationships: INITIAL_GRAPH_RELATIONSHIPS,
-    };
+    return apiRequest('/api/graph');
+  },
+
+  async createGraphEntity(entity: Partial<GraphEntity>): Promise<GraphEntity> {
+    return apiRequest('/api/graph/entities', {
+      method: 'POST',
+      body: JSON.stringify(entity),
+    });
+  },
+
+  async createGraphRelationship(rel: Partial<GraphRelationship>): Promise<GraphRelationship> {
+    return apiRequest('/api/graph/relationships', {
+      method: 'POST',
+      body: JSON.stringify(rel),
+    });
   },
 
   async getCouncilRun(decisionId: string): Promise<CouncilRun> {
-    try {
-      const res = await fetch(`/api/council/runs/${decisionId}`);
-      if (res.ok) return await res.json();
-    } catch {}
-    return {
-      ...INITIAL_COUNCIL_RUN,
-      decisionId,
-    };
+    return apiRequest(`/api/council/runs/${decisionId}`);
   },
 
-  async executeCouncil(decisionId: string): Promise<CouncilRun> {
-    try {
-      const res = await fetch('/api/council/execute', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ decisionId }),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
-    return {
-      ...INITIAL_COUNCIL_RUN,
-      id: `council-run-${Date.now()}`,
-      decisionId,
-      timestamp: new Date().toISOString(),
-    };
+  async executeCouncil(decisionId: string): Promise<CouncilRun & { warning?: string }> {
+    return apiRequest('/api/council/execute', {
+      method: 'POST',
+      body: JSON.stringify({ decisionId }),
+    });
   },
 
-  async runSimulation(params: SimulationParameters, scenario: 'Base Case' | 'Bull Case' | 'Bear Case' | 'Stress Test'): Promise<SimulationOutput> {
-    try {
-      const res = await fetch('/api/simulation/calculate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ params, scenario }),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
-    return runScenarioAnalysis(params || INITIAL_SIM_PARAMS, scenario || 'Base Case');
+  async getSimulationRuns(decisionId?: string): Promise<SavedSimulationRun[]> {
+    const q = decisionId ? `?decisionId=${encodeURIComponent(decisionId)}` : '';
+    return apiRequest(`/api/simulation/runs${q}`);
   },
 
-  async getDependencies(): Promise<Record<string, DependencyVariable>> {
-    try {
-      const res = await fetch('/api/dependencies');
-      if (res.ok) return await res.json();
-    } catch {}
-    return getDefaultDependencyNetwork();
+  async runSimulation(
+    params: SimulationParameters,
+    scenario: 'Base Case' | 'Bull Case' | 'Bear Case' | 'Stress Test',
+    decisionId?: string,
+    save = false
+  ): Promise<{ output: SimulationOutput; savedRun: SavedSimulationRun | null }> {
+    if (!auth.currentUser) {
+      return { output: runScenarioAnalysis(params, scenario), savedRun: null };
+    }
+    return apiRequest('/api/simulation/calculate', {
+      method: 'POST',
+      body: JSON.stringify({ params, scenario, decisionId, save }),
+    });
   },
 
-  async propagateDependency(variableId: string, newValue: number): Promise<{ network: Record<string, DependencyVariable>; alert: DependencyImpactAlert }> {
-    try {
-      const res = await fetch('/api/dependencies/propagate', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ variableId, newValue }),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
-    const defaultNet = getDefaultDependencyNetwork();
-    const res = propagateVariableChange(defaultNet, variableId, newValue);
-    return { network: res.updatedNetwork, alert: res.alert };
+  async getDependencies(): Promise<{
+    variables: Record<string, DependencyVariable>;
+    impactLog: DependencyImpactAlert[];
+    integrity: CircularDependencyReport;
+  }> {
+    return apiRequest('/api/dependencies');
+  },
+
+  async propagateDependency(
+    variableId: string,
+    newValue: number,
+    localNetwork?: Record<string, DependencyVariable>
+  ): Promise<{
+    network: Record<string, DependencyVariable>;
+    alert: DependencyImpactAlert;
+    integrity?: CircularDependencyReport;
+  }> {
+    if (!auth.currentUser) {
+      const res = propagateVariableChange(localNetwork || getDefaultDependencyNetwork(), variableId, newValue);
+      return { network: res.updatedNetwork, alert: res.alert };
+    }
+    return apiRequest('/api/dependencies/propagate', {
+      method: 'POST',
+      body: JSON.stringify({ variableId, newValue }),
+    });
+  },
+
+  async propagateMultiDependencies(
+    changes: Record<string, number>,
+    edgeWeights?: Record<string, Record<string, number>>,
+    localNetwork?: Record<string, DependencyVariable>
+  ): Promise<{
+    network: Record<string, DependencyVariable>;
+    alert: DependencyImpactAlert;
+    integrity?: CircularDependencyReport;
+  }> {
+    if (!auth.currentUser) {
+      const working = JSON.parse(
+        JSON.stringify(localNetwork || getDefaultDependencyNetwork())
+      ) as Record<string, DependencyVariable>;
+      if (edgeWeights) {
+        for (const [srcId, targets] of Object.entries(edgeWeights)) {
+          if (working[srcId]) {
+            working[srcId].edgeWeights = { ...(working[srcId].edgeWeights || {}), ...targets };
+          }
+        }
+      }
+      const res = propagateMultiVariableChanges(working, changes);
+      return { network: res.updatedNetwork, alert: res.alert };
+    }
+    return apiRequest('/api/dependencies/propagate', {
+      method: 'POST',
+      body: JSON.stringify({ changes, edgeWeights }),
+    });
+  },
+
+  async resetDependencies(): Promise<{
+    network: Record<string, DependencyVariable>;
+    impactLog: DependencyImpactAlert[];
+    integrity: CircularDependencyReport;
+  }> {
+    return apiRequest('/api/dependencies/reset', { method: 'POST' });
   },
 
   async getExecutionTasks(decisionId?: string): Promise<ExecutionTask[]> {
-    try {
-      const res = await fetch(`/api/execution/${decisionId || 'all'}`);
-      if (res.ok) {
-        const data = await res.json();
-        setLocal(STORAGE_KEYS.TASKS, data);
-        return data;
-      }
-    } catch {}
-    return getLocal(STORAGE_KEYS.TASKS, INITIAL_EXECUTION_TASKS);
+    return apiRequest(`/api/execution/${decisionId || 'all'}`);
   },
 
   async createExecutionTask(task: Partial<ExecutionTask>): Promise<ExecutionTask> {
-    try {
-      const res = await fetch('/api/execution', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(task),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
-
-    const newTask: ExecutionTask = {
-      id: `task-${Date.now()}`,
-      decisionId: task.decisionId || '',
-      title: task.title || 'New Milestone Task',
-      description: task.description || '',
-      owner: task.owner || 'Execution Lead',
-      deadline: task.deadline || '2027-04-30',
-      stage: task.stage || 'backlog',
-      priority: task.priority || 'high',
-      progressPercentage: task.progressPercentage || 0,
-      budgetAllocated: task.budgetAllocated || 25000,
-      dependencies: [],
-      blockers: [],
-      linkedRecommendation: 'Strategic Directive',
-    };
-    const cur = getLocal(STORAGE_KEYS.TASKS, INITIAL_EXECUTION_TASKS);
-    setLocal(STORAGE_KEYS.TASKS, [...cur, newTask]);
-    return newTask;
+    return apiRequest('/api/execution', {
+      method: 'POST',
+      body: JSON.stringify(task),
+    });
   },
 
-  async updateExecutionTask(id: string, updates: Partial<ExecutionTask>): Promise<ExecutionTask> {
-    try {
-      const res = await fetch(`/api/execution/${id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(updates),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
+  async generateExecutionFromCouncil(decisionId: string): Promise<ExecutionTask[]> {
+    return apiRequest('/api/execution/generate-from-council', {
+      method: 'POST',
+      body: JSON.stringify({ decisionId }),
+    });
+  },
 
-    const cur = getLocal(STORAGE_KEYS.TASKS, INITIAL_EXECUTION_TASKS);
-    const updated = cur.map((t: ExecutionTask) => (t.id === id ? { ...t, ...updates } : t));
-    setLocal(STORAGE_KEYS.TASKS, updated);
-    return updated.find((t: ExecutionTask) => t.id === id)!;
+  async updateExecutionTask(
+    id: string,
+    updates: Partial<ExecutionTask> & { statusNote?: string }
+  ): Promise<ExecutionTask> {
+    return apiRequest(`/api/execution/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    });
   },
 
   async getRealityMetrics(decisionId?: string): Promise<RealityMetricTracking[]> {
-    try {
-      const res = await fetch(`/api/reality/${decisionId || 'all'}`);
-      if (res.ok) {
-        const data = await res.json();
-        setLocal(STORAGE_KEYS.REALITY, data);
-        return data;
-      }
-    } catch {}
-    return getLocal(STORAGE_KEYS.REALITY, INITIAL_REALITY_METRICS);
+    return apiRequest(`/api/reality/${decisionId || 'all'}`);
+  },
+
+  async getRealityCalibration(decisionId?: string): Promise<CalibrationSummary> {
+    return apiRequest(`/api/reality/${decisionId || 'all'}/calibration`);
+  },
+
+  async getInstitutionalLessons(decisionId?: string): Promise<InstitutionalLesson[]> {
+    const q = decisionId ? `?decisionId=${encodeURIComponent(decisionId)}` : '';
+    return apiRequest(`/api/reality/lessons${q}`);
   },
 
   async createRealityObservation(obs: Partial<RealityMetricTracking>): Promise<RealityMetricTracking> {
-    try {
-      const res = await fetch('/api/reality', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(obs),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
+    return apiRequest('/api/reality', {
+      method: 'POST',
+      body: JSON.stringify(obs),
+    });
+  },
 
-    const pVal = Number(obs.predictedValue || 100);
-    const aVal = Number(obs.actualValue || 100);
-    const variancePct = Math.round(((aVal - pVal) / pVal) * 1000) / 10;
+  async getApprovals(decisionId: string): Promise<ApprovalRecord[]> {
+    return apiRequest(`/api/approvals/${decisionId}`);
+  },
 
-    const newObs: RealityMetricTracking = {
-      id: `real-${Date.now()}`,
-      decisionId: obs.decisionId || '',
-      metricName: obs.metricName || 'Tracked Metric',
-      category: obs.category || 'revenue',
-      predictedValue: pVal,
-      actualValue: aVal,
-      variancePct,
-      unit: obs.unit || 'USD',
-      observationDate: new Date().toISOString().split('T')[0],
-      status: Math.abs(variancePct) <= 10 ? 'on_track' : variancePct > 10 ? 'outperforming' : 'underperforming',
-      rootCauseAnalysis: obs.rootCauseAnalysis || 'Standard observation',
-      assumptionAccuracyRating: Math.max(30, Math.min(100, Math.round(100 - Math.abs(variancePct)))),
-      lessonLearned: obs.lessonLearned || 'Variance registered for model calibration.',
-    };
-
-    const cur = getLocal(STORAGE_KEYS.REALITY, INITIAL_REALITY_METRICS);
-    setLocal(STORAGE_KEYS.REALITY, [newObs, ...cur]);
-    return newObs;
+  async requestApproval(decisionId: string, executiveMemo?: string): Promise<ApprovalRecord> {
+    return apiRequest('/api/approvals/request', {
+      method: 'POST',
+      body: JSON.stringify({ decisionId, executiveMemo }),
+    });
   },
 
   async submitApproval(payload: {
     decisionId: string;
     approverName: string;
     approverTitle: string;
+    vote?: 'approve' | 'approve_with_conditions' | 'reject' | 'defer';
     conditionsImposed: string[];
     executiveMemo: string;
   }): Promise<ApprovalRecord> {
-    try {
-      const res = await fetch('/api/approvals', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      if (res.ok) return await res.json();
-    } catch {}
-
-    const record: ApprovalRecord = {
-      id: `appr-${Date.now()}`,
-      decisionId: payload.decisionId,
-      decisionTitle: 'Approved Strategic Decision',
-      approverName: payload.approverName,
-      approverTitle: payload.approverTitle,
-      approvedAt: new Date().toISOString(),
-      status: 'approved',
-      digitalSignature: `KAIROS-SIG-${Math.random().toString(36).substring(2, 8).toUpperCase()}-SHA256`,
-      conditionsImposed: payload.conditionsImposed,
-      executiveMemo: payload.executiveMemo,
-    };
-    const cur = getLocal(STORAGE_KEYS.APPROVALS, INITIAL_APPROVALS);
-    setLocal(STORAGE_KEYS.APPROVALS, [record, ...cur]);
-    return record;
+    return apiRequest('/api/approvals', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
   },
+
+  async getNotifications(): Promise<NotificationItem[]> {
+    return apiRequest('/api/notifications');
+  },
+
+  async markNotificationRead(id: string): Promise<void> {
+    await apiRequest(`/api/notifications/${id}/read`, { method: 'POST' });
+  },
+
+  async markAllNotificationsRead(): Promise<void> {
+    await apiRequest('/api/notifications/read-all', { method: 'POST' });
+  },
+
+  async getAuditEvents(): Promise<AuditEventRecord[]> {
+    return apiRequest('/api/audit');
+  },
+
+  async verifyAuditChain(): Promise<AuditChainVerification> {
+    return apiRequest('/api/audit/verify');
+  },
+
+  async getSettings(): Promise<SystemSettingsRecord> {
+    return apiRequest('/api/settings');
+  },
+
+  async updateSettings(updates: Partial<SystemSettingsRecord>): Promise<SystemSettingsRecord> {
+    return apiRequest('/api/settings', {
+      method: 'PUT',
+      body: JSON.stringify(updates),
+    });
+  },
+
+  async getModelConfigHistory(): Promise<ModelConfigHistoryRecord[]> {
+    return apiRequest('/api/settings/model-history');
+  },
+
+  async globalSearch(query: string): Promise<{
+    decisions: Decision[];
+    evidence: EvidenceItem[];
+    evidenceDocuments?: EvidenceDocumentRecord[];
+    tasks: ExecutionTask[];
+    graphEntities: GraphEntity[];
+    councilRuns?: CouncilRun[];
+    simulationRuns?: SavedSimulationRun[];
+    realityMetrics?: RealityMetricTracking[];
+  }> {
+    return apiRequest(`/api/search?q=${encodeURIComponent(query)}`);
+  },
+
+  // Deterministic client helpers for Demo Sandbox mode
+  computeLocalScorecard: evaluateDecisionScorecard,
+  computeLocalWhatChanged: computeWhatChangedAlerts,
+  summarizeLocalCalibration: summarizeCalibration,
+  extractLocalInstitutionalLessons: extractInstitutionalLessons,
 };
